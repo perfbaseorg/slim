@@ -1,0 +1,68 @@
+name: PHP CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+jobs:
+  slim3:
+    name: PHPStan and PHPUnit for Slim 3 on PHP 7.4
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up PHP 7.4
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '7.4'
+          tools: composer
+          cache: composer
+
+      - name: Install Perfbase extension
+        run: bash -c "$(curl -fsSL https://cdn.perfbase.com/install.sh)"
+
+      - name: Pin Slim 3
+        run: composer require --no-update slim/slim:^3.12
+
+      - name: Install dependencies
+        run: composer update --prefer-dist --no-progress
+
+      - name: Run PHPStan
+        run: vendor/bin/phpstan analyse -c phpstan.neon --memory-limit=1G
+
+      - name: Run PHPUnit
+        run: ./vendor/bin/phpunit
+
+  slim4:
+    name: PHPStan and PHPUnit for Slim 4 on PHP 8.0
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up PHP 8.0
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.0'
+          tools: composer
+          cache: composer
+
+      - name: Install Perfbase extension
+        run: bash -c "$(curl -fsSL https://cdn.perfbase.com/install.sh)"
+
+      - name: Pin Slim 4
+        run: composer require --no-update slim/slim:^4.13
+
+      - name: Install dependencies
+        run: composer update --prefer-dist --no-progress
+
+      - name: Run PHPStan
+        run: vendor/bin/phpstan analyse -c phpstan.neon --memory-limit=1G
+
+      - name: Run PHPUnit
+        run: ./vendor/bin/phpunit

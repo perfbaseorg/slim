@@ -1,0 +1,111 @@
+<?php
+
+namespace Perfbase\Slim\Tests\Slim4;
+
+use Perfbase\Slim\Slim4\PerfbaseMiddleware;
+use Perfbase\Slim\Tests\FakeRoute;
+use Perfbase\Slim\Tests\TestCase;
+use Perfbase\SDK\SubmitResult;
+use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Server\RequestHandlerInterface;
+use RuntimeException;
+
+class PerfbaseMiddlewareTest extends TestCase
+{
+    public function testProcessProfilesSuccessfulRequest(): void
+    {
+        $config = $this->createConfig();
+
+        $client = $this->createClientMock();
+
+        $middleware = new PerfbaseMiddleware($config, static function ($sdkConfig = null) use ($client) {
+            return $client;
+        });
+
+        $request = $this->createRequest('GET', 'https://example.com/articles/42?token=abc', [
+            'route' => new FakeRoute('/articles/{id}', 'articles.show'),
+        ]);
+
+        $handler = new class($this->createResponse(204)) implements RequestHandlerInterface {
+            private ResponseInterface $response;
+
+            public function __construct(ResponseInterface $response)
+            {
+                $this->response = $response;
+            }
+
+            public function handle(\Psr\Http\Message\ServerRequestInterface $request): ResponseInterface
+            {
+                return $this->response;
+            }
+        };
+
+        $response = $middleware->process($request, $handler);
+
+        $this->assertSame(204, $response->getStatusCode());
+        $this->assertSame('http.GET./articles/{id}', $client->startedSpan);
+        $this->assertSame('GET /articles/{id}', $client->attributes['action']);
+        $this->assertSame('https://example.com/articles/42', $client->attributes['http_url']);
+        $this->assertSame('204', $client->attributes['http_status_code']);
+    }
+
+    public function testProcessFallsBackToPathWhenRouteMetadataIsMissing(): void
+    {
+        $config = $this->createConfig();
+        $client = $this->createClientMock();
+
+        $middleware = new PerfbaseMiddleware($config, static function ($sdkConfig = null) use ($client) {
+            return $client;
+        });
+
+        $request = $this->createRequest('GET', 'https://example.com/articles/42');
+        $handler = new class($this->createResponse(200)) implements RequestHandlerInterface {
+            private ResponseInterface $response;
+
+            public function __construct(ResponseInterface $response)
+            {
+                $this->response = $response;
+            }
+
+            public function handle(\Psr\Http\Message\ServerRequestInterface $request): ResponseInterface
+            {
+                return $this->response;
+            }
+        };
+
+        $middleware->process($request, $handler);
+        $this->assertSame('http.GET./articles/42', $client->startedSpan);
+    }
+
+    public function testProcessCapturesExceptionAndRethrows(): void
+    {
+        $config = $this->createConfig([
+            'log_errors' => false,
+        ]);
+
+        $client = $this->createClientMock();
+
+        $middleware = new PerfbaseMiddleware($config, static function ($sdkConfig = null) use ($client) {
+            return $client;
+        });
+
+        $request = $this->createRequest('GET', 'https://example.com/fail');
+        $handler = new class implements RequestHandlerInterface {
+            public function handle(\Psr\Http\Message\ServerRequestInterface $request): ResponseInterface
+            {
+                throw new RuntimeException('middleware failure');
+            }
+        };
+
+        try {
+            $middleware->process($request, $handler);
+            $this->fail('Expected exception was not thrown.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame('middleware failure', $exception->getMessage());
+        }
+
+        $this->assertSame('middleware failure', $client->attributes['exception']);
+        $this->assertSame(1, $client->stopCalls);
+        $this->assertSame(1, $client->submitCalls);
+    }
+}

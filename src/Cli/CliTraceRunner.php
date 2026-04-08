@@ -1,0 +1,56 @@
+<?php
+
+namespace Perfbase\Slim\Cli;
+
+use Perfbase\Slim\Lifecycle\CliTraceLifecycle;
+use Perfbase\Slim\Support\ErrorHandler;
+use Perfbase\Slim\Support\PerfbaseClientProvider;
+use Perfbase\Slim\Support\PerfbaseConfig;
+
+class CliTraceRunner
+{
+    private PerfbaseConfig $config;
+
+    private ErrorHandler $errorHandler;
+
+    private PerfbaseClientProvider $clientProvider;
+
+    /**
+     * @param PerfbaseConfig|array<string, mixed>|null $config
+     * @param callable|null $clientFactory
+     */
+    public function __construct($config = null, $clientFactory = null)
+    {
+        $this->config = PerfbaseConfig::from($config);
+        $this->errorHandler = new ErrorHandler($this->config->debug(), $this->config->logErrors());
+        $this->clientProvider = new PerfbaseClientProvider($this->config, $this->errorHandler, $clientFactory);
+    }
+
+    /**
+     * @param callable $callback
+     * @param array<string, scalar|null> $attributes
+     * @return mixed
+     * @throws \Throwable
+     */
+    public function profile(string $commandName, $callback, array $attributes = [])
+    {
+        $lifecycle = new CliTraceLifecycle($commandName, $this->clientProvider, $this->errorHandler, $this->config);
+        $lifecycle->startProfiling();
+        $lifecycle->setAttributes($attributes);
+
+        try {
+            $result = $callback();
+
+            if (is_int($result)) {
+                $lifecycle->setExitCode($result);
+            }
+
+            return $result;
+        } catch (\Throwable $throwable) {
+            $lifecycle->setException($throwable->getMessage());
+            throw $throwable;
+        } finally {
+            $lifecycle->stopProfiling();
+        }
+    }
+}

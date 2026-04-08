@@ -1,0 +1,56 @@
+{
+  "name": "perfbase/slim",
+  "description": "Slim integration for the Perfbase profiling tool.",
+  "keywords": [
+    "Perfbase",
+    "slim",
+    "profiling",
+    "apm",
+    "monitoring"
+  ],
+  "homepage": "https://github.com/perfbaseorg/slim",
+  "support": {
+    "issues": "https://github.com/perfbaseorg/slim/issues",
+    "source": "https://github.com/perfbaseorg/slim"
+  },
+  "type": "library",
+  "license": "Apache-2.0",
+  "authors": [
+    {
+      "name": "Ben Poulson",
+      "email": "ben.poulson@perfbase.com"
+    }
+  ],
+  "require": {
+    "php": ">=7.4 <8.6",
+    "perfbase/php-sdk": "^1.0",
+    "psr/http-message": "^1.0 || ^2.0",
+    "psr/http-server-handler": "^1.0",
+    "psr/http-server-middleware": "^1.0",
+    "slim/slim": "^3.0 || ^4.0"
+  },
+  "require-dev": {
+    "guzzlehttp/psr7": "^2.0",
+    "phpstan/phpstan": "^2.1",
+    "phpunit/phpunit": "^9"
+  },
+  "autoload": {
+    "psr-4": {
+      "Perfbase\\Slim\\": "src/"
+    }
+  },
+  "autoload-dev": {
+    "psr-4": {
+      "Perfbase\\Slim\\Tests\\": "tests/"
+    }
+  },
+  "scripts": {
+    "lint": "composer run-script phpstan && composer run-script test",
+    "phpstan": "phpstan analyse --memory-limit=2G",
+    "test": "phpunit"
+  },
+  "prefer-stable": true,
+  "config": {
+    "sort-packages": true
+  }
+}
