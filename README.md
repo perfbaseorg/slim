@@ -1,4 +1,21 @@
-# Perfbase for Slim
+<p align="center">
+  <a href="https://perfbase.com">
+    <img src="https://cdn.perfbase.com/img/logo-full.svg" alt="Perfbase" width="300">
+  </a>
+</p>
+
+<h3 align="center">Perfbase for Slim</h3>
+<p align="center">
+  Slim framework integration for <a href="https://perfbase.com">Perfbase</a>.
+</p>
+
+<p align="center">
+  <a href="https://packagist.org/packages/perfbase/slim"><img src="https://img.shields.io/packagist/v/perfbase/slim" alt="Packagist Version"></a>
+  <a href="https://github.com/perfbaseorg/slim/blob/main/LICENSE.txt"><img src="https://img.shields.io/packagist/l/perfbase/slim" alt="License"></a>
+  <a href="https://github.com/perfbaseorg/slim/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/perfbaseorg/slim/ci.yml?branch=main" alt="CI"></a>
+  <img src="https://img.shields.io/badge/php-7.4%2B-blue" alt="PHP Version">
+  <img src="https://img.shields.io/badge/slim-3.x--4.x-blue" alt="Slim Version">
+</p>
 
 `perfbase/slim` is the Slim framework adapter for Perfbase. It is a thin package on top of [`perfbase/php-sdk`](https://packagist.org/packages/perfbase/php-sdk) that adds:
 
@@ -110,7 +127,7 @@ $config = [
     'debug' => false,
     'log_errors' => true,
     'api_key' => getenv('PERFBASE_API_KEY'),
-    'api_url' => 'https://receiver.perfbase.com',
+    'api_url' => 'https://ingress.perfbase.cloud',
     'sample_rate' => 0.1,
     'timeout' => 10,
     'proxy' => null,
@@ -145,7 +162,7 @@ $config = [
 | `debug` | `bool` | `false` | Rethrows internal profiling errors instead of failing open |
 | `log_errors` | `bool` | `true` | Logs profiling errors with `error_log()` when not in debug mode |
 | `api_key` | `string` | `''` | Required when profiling is enabled |
-| `api_url` | `string` | `https://receiver.perfbase.com` | Receiver base URL |
+| `api_url` | `string` | `https://ingress.perfbase.cloud` | Receiver base URL |
 | `sample_rate` | `float` | `0.1` | Between `0.0` and `1.0` |
 | `timeout` | `int` | `10` | Request timeout in seconds |
 | `proxy` | `string|null` | `null` | Optional outbound proxy URL |
@@ -444,3 +461,15 @@ composer run test
 composer run phpstan
 composer run lint
 ```
+
+## Documentation
+
+Full documentation is available at [perfbase.com/docs](https://perfbase.com/docs).
+
+- **Docs**: [perfbase.com/docs](https://perfbase.com/docs)
+- **Issues**: [github.com/perfbaseorg/slim/issues](https://github.com/perfbaseorg/slim/issues)
+- **Support**: [support@perfbase.com](mailto:support@perfbase.com)
+
+## License
+
+Apache-2.0. See [LICENSE.txt](LICENSE.txt).
