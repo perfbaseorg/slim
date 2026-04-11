@@ -15,9 +15,9 @@ class FilterMatcher
                 return true;
             }
 
-            if (preg_match('/^\/.*\/$/', $filter) === 1) {
+            if (self::isRegexPattern($filter)) {
                 foreach ($components as $component) {
-                    if (preg_match($filter, $component) === 1) {
+                    if (self::safeRegexMatch($filter, $component)) {
                         return true;
                     }
                 }
@@ -51,5 +51,23 @@ class FilterMatcher
         }
 
         return true;
+    }
+
+    private static function isRegexPattern(string $filter): bool
+    {
+        return preg_match('/^\/(?:\\\\.|[^\/\\\\])*\/[A-Za-z]*$/', $filter) === 1;
+    }
+
+    private static function safeRegexMatch(string $pattern, string $value): bool
+    {
+        set_error_handler(static function (): bool {
+            return true;
+        });
+
+        try {
+            return preg_match($pattern, $value) === 1;
+        } finally {
+            restore_error_handler();
+        }
     }
 }

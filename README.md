@@ -263,7 +263,7 @@ Rules:
 Supported pattern styles:
 
 - match all: `*` or `.*`
-- regex: `/^GET \\/admin/`
+- regex: `/^GET \\/admin/` or `/^get \\/admin/i`
 - glob: `GET /admin/*`
 
 ### HTTP Filter Components

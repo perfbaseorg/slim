@@ -65,7 +65,7 @@ abstract class AbstractProfiler
             $this->started = true;
             $this->setDefaultAttributes();
         } catch (\Throwable $throwable) {
-            $this->cleanupStartedSpan();
+            $this->discardState();
             $this->started = false;
             $this->errorHandler->handle($throwable, 'start');
         }
@@ -78,6 +78,8 @@ abstract class AbstractProfiler
         }
 
         $this->stopped = true;
+        $failure = null;
+        $failureContext = 'stop';
 
         try {
             foreach ($this->attributes as $key => $value) {
@@ -90,19 +92,23 @@ abstract class AbstractProfiler
 
             $result = $this->client->submitTrace();
             if (!$result->isSuccess()) {
-                $this->errorHandler->handle(
-                    new RuntimeException(sprintf(
-                        'Trace submission failed (%s): %s',
-                        $result->getStatus(),
-                        $result->getMessage()
-                    )),
-                    'submit'
-                );
+                $this->discardState(false);
+                $failure = new RuntimeException(sprintf(
+                    'Trace submission failed (%s): %s',
+                    $result->getStatus(),
+                    $result->getMessage()
+                ));
+                $failureContext = 'submit';
             }
         } catch (\Throwable $throwable) {
-            $this->errorHandler->handle($throwable, 'stop');
+            $this->discardState(false);
+            $failure = $throwable;
         } finally {
             $this->started = false;
+        }
+
+        if ($failure !== null) {
+            $this->errorHandler->handle($failure, $failureContext);
         }
     }
 
@@ -167,16 +173,24 @@ abstract class AbstractProfiler
         return (mt_rand() / mt_getrandmax()) <= $sampleRate;
     }
 
-    private function cleanupStartedSpan(): void
+    private function discardState(bool $attemptStop = true): void
     {
-        if (!$this->started || $this->client === null) {
+        if ($this->client === null) {
             return;
         }
 
         try {
-            $this->client->stopTraceSpan($this->spanName);
+            if ($attemptStop && $this->started) {
+                $this->client->stopTraceSpan($this->spanName);
+            }
         } catch (\Throwable $cleanupThrowable) {
-            // Preserve the original startup failure path and best-effort cleanup only.
+            // Preserve the original failure path and keep cleanup best-effort.
+        }
+
+        try {
+            $this->client->reset();
+        } catch (\Throwable $resetThrowable) {
+            // Preserve the original failure path and keep cleanup best-effort.
         }
     }
 

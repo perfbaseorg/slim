@@ -4,6 +4,7 @@ namespace Perfbase\Slim\Tests;
 
 use Perfbase\SDK\Perfbase;
 use Perfbase\SDK\SubmitResult;
+use Throwable;
 
 class FakePerfbaseClient extends Perfbase
 {
@@ -24,9 +25,13 @@ class FakePerfbaseClient extends Perfbase
 
     public int $submitCalls = 0;
 
+    public int $resetCalls = 0;
+
     public bool $stopReturn = true;
 
     public ?SubmitResult $submitResult = null;
+
+    public ?Throwable $submitThrowable = null;
 
     public function __construct()
     {
@@ -67,6 +72,15 @@ class FakePerfbaseClient extends Perfbase
     {
         $this->submitCalls++;
 
+        if ($this->submitThrowable !== null) {
+            throw $this->submitThrowable;
+        }
+
         return $this->submitResult ?: SubmitResult::success();
+    }
+
+    public function reset()
+    {
+        $this->resetCalls++;
     }
 }

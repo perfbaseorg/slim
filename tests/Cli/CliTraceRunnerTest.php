@@ -157,4 +157,83 @@ class CliTraceRunnerTest extends TestCase
         $this->assertNull($result);
         $this->assertArrayNotHasKey('exit_code', $client->attributes);
     }
+
+    public function testPreservesCallbackExceptionWhenShutdownFailsInDebugMode(): void
+    {
+        $config = $this->createConfig([
+            'debug' => true,
+            'log_errors' => false,
+        ]);
+
+        $client = $this->createClientMock();
+        $client->submitResult = SubmitResult::retryableFailure(503, 'Service Unavailable');
+
+        $runner = new CliTraceRunner($config, static function ($sdkConfig = null) use ($client) {
+            return $client;
+        });
+
+        try {
+            $runner->profile('cache:warm', static function (): void {
+                throw new RuntimeException('boom');
+            });
+            $this->fail('Expected exception was not thrown.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame('boom', $exception->getMessage());
+        }
+
+        $this->assertSame(1, $client->submitCalls);
+        $this->assertSame(1, $client->resetCalls);
+    }
+
+    public function testBubblesShutdownFailureWhenNoCallbackExceptionExists(): void
+    {
+        $config = $this->createConfig([
+            'debug' => true,
+            'log_errors' => false,
+        ]);
+
+        $client = $this->createClientMock();
+        $client->submitResult = SubmitResult::retryableFailure(503, 'Service Unavailable');
+
+        $runner = new CliTraceRunner($config, static function ($sdkConfig = null) use ($client) {
+            return $client;
+        });
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Trace submission failed (retryable_failure): Service Unavailable');
+
+        $runner->profile('cache:warm', static function (): int {
+            return 0;
+        });
+    }
+
+    public function testFailedRunDoesNotPoisonLaterProfileOnSameRunner(): void
+    {
+        $config = $this->createConfig([
+            'log_errors' => false,
+        ]);
+
+        $client = $this->createClientMock();
+        $client->submitResult = SubmitResult::retryableFailure(503, 'Service Unavailable');
+
+        $runner = new CliTraceRunner($config, static function ($sdkConfig = null) use ($client) {
+            return $client;
+        });
+
+        $firstResult = $runner->profile('cache:warm', static function (): int {
+            return 1;
+        });
+
+        $client->submitResult = SubmitResult::success();
+
+        $secondResult = $runner->profile('cache:warm', static function (): int {
+            return 2;
+        });
+
+        $this->assertSame(1, $firstResult);
+        $this->assertSame(2, $secondResult);
+        $this->assertSame(2, $client->startCalls);
+        $this->assertSame(2, $client->submitCalls);
+        $this->assertSame(1, $client->resetCalls);
+    }
 }

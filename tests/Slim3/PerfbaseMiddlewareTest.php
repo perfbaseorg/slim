@@ -68,4 +68,61 @@ class PerfbaseMiddlewareTest extends TestCase
         $this->assertSame(1, $client->stopCalls);
         $this->assertSame(1, $client->submitCalls);
     }
+
+    public function testInvokePreservesApplicationExceptionWhenShutdownFailsInDebugMode(): void
+    {
+        $config = $this->createConfig([
+            'debug' => true,
+            'log_errors' => false,
+        ]);
+
+        $client = $this->createClientMock();
+        $client->submitResult = SubmitResult::retryableFailure(503, 'Service Unavailable');
+
+        $middleware = new PerfbaseMiddleware($config, static function ($sdkConfig = null) use ($client) {
+            return $client;
+        });
+
+        try {
+            $middleware(
+                $this->createRequest('GET', 'https://example.com/fail'),
+                $this->createResponse(200),
+                static function () {
+                    throw new RuntimeException('slim3 failure');
+                }
+            );
+            $this->fail('Expected exception was not thrown.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame('slim3 failure', $exception->getMessage());
+        }
+
+        $this->assertSame(1, $client->submitCalls);
+        $this->assertSame(1, $client->resetCalls);
+    }
+
+    public function testInvokeBubblesShutdownFailureWhenNoApplicationExceptionExists(): void
+    {
+        $config = $this->createConfig([
+            'debug' => true,
+            'log_errors' => false,
+        ]);
+
+        $client = $this->createClientMock();
+        $client->submitResult = SubmitResult::retryableFailure(503, 'Service Unavailable');
+
+        $middleware = new PerfbaseMiddleware($config, static function ($sdkConfig = null) use ($client) {
+            return $client;
+        });
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Trace submission failed (retryable_failure): Service Unavailable');
+
+        $middleware(
+            $this->createRequest('GET', 'https://example.com/users'),
+            $this->createResponse(200),
+            static function ($request, $response) {
+                return $response->withStatus(204);
+            }
+        );
+    }
 }

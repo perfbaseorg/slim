@@ -108,4 +108,72 @@ class PerfbaseMiddlewareTest extends TestCase
         $this->assertSame(1, $client->stopCalls);
         $this->assertSame(1, $client->submitCalls);
     }
+
+    public function testProcessPreservesApplicationExceptionWhenShutdownFailsInDebugMode(): void
+    {
+        $config = $this->createConfig([
+            'debug' => true,
+            'log_errors' => false,
+        ]);
+
+        $client = $this->createClientMock();
+        $client->submitResult = SubmitResult::retryableFailure(503, 'Service Unavailable');
+
+        $middleware = new PerfbaseMiddleware($config, static function ($sdkConfig = null) use ($client) {
+            return $client;
+        });
+
+        $request = $this->createRequest('GET', 'https://example.com/fail');
+        $handler = new class implements RequestHandlerInterface {
+            public function handle(\Psr\Http\Message\ServerRequestInterface $request): ResponseInterface
+            {
+                throw new RuntimeException('middleware failure');
+            }
+        };
+
+        try {
+            $middleware->process($request, $handler);
+            $this->fail('Expected exception was not thrown.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame('middleware failure', $exception->getMessage());
+        }
+
+        $this->assertSame(1, $client->submitCalls);
+        $this->assertSame(1, $client->resetCalls);
+    }
+
+    public function testProcessBubblesShutdownFailureWhenNoApplicationExceptionExists(): void
+    {
+        $config = $this->createConfig([
+            'debug' => true,
+            'log_errors' => false,
+        ]);
+
+        $client = $this->createClientMock();
+        $client->submitResult = SubmitResult::retryableFailure(503, 'Service Unavailable');
+
+        $middleware = new PerfbaseMiddleware($config, static function ($sdkConfig = null) use ($client) {
+            return $client;
+        });
+
+        $request = $this->createRequest('GET', 'https://example.com/users');
+        $handler = new class($this->createResponse(200)) implements RequestHandlerInterface {
+            private ResponseInterface $response;
+
+            public function __construct(ResponseInterface $response)
+            {
+                $this->response = $response;
+            }
+
+            public function handle(\Psr\Http\Message\ServerRequestInterface $request): ResponseInterface
+            {
+                return $this->response;
+            }
+        };
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Trace submission failed (retryable_failure): Service Unavailable');
+
+        $middleware->process($request, $handler);
+    }
 }

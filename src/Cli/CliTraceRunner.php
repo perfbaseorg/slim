@@ -37,6 +37,7 @@ class CliTraceRunner
         $lifecycle = new CliTraceLifecycle($commandName, $this->clientProvider, $this->errorHandler, $this->config);
         $lifecycle->startProfiling();
         $lifecycle->setAttributes($attributes);
+        $callbackException = null;
 
         try {
             $result = $callback();
@@ -44,13 +45,23 @@ class CliTraceRunner
             if (is_int($result)) {
                 $lifecycle->setExitCode($result);
             }
-
-            return $result;
         } catch (\Throwable $throwable) {
+            $callbackException = $throwable;
             $lifecycle->setException($throwable->getMessage());
-            throw $throwable;
-        } finally {
-            $lifecycle->stopProfiling();
         }
+
+        try {
+            $lifecycle->stopProfiling();
+        } catch (\Throwable $profilingException) {
+            if ($callbackException === null) {
+                throw $profilingException;
+            }
+        }
+
+        if ($callbackException !== null) {
+            throw $callbackException;
+        }
+
+        return $result;
     }
 }

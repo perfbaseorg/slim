@@ -184,6 +184,7 @@ class HttpTraceLifecycleTest extends TestCase
         $this->assertFalse($lifecycle->hasStarted());
         $this->assertSame(1, $client->startCalls);
         $this->assertSame(1, $client->stopCalls);
+        $this->assertSame(1, $client->resetCalls);
         $this->assertSame(0, $client->submitCalls);
     }
 
@@ -210,11 +211,12 @@ class HttpTraceLifecycleTest extends TestCase
             $lifecycle->startProfiling();
             $this->fail('Expected exception was not thrown.');
         } catch (\RuntimeException $exception) {
-            $this->assertSame('resolver failed', $exception->getMessage());
+        $this->assertSame('resolver failed', $exception->getMessage());
         }
 
         $this->assertSame(1, $client->startCalls);
         $this->assertSame(1, $client->stopCalls);
+        $this->assertSame(1, $client->resetCalls);
         $this->assertSame(0, $client->submitCalls);
     }
 
@@ -395,6 +397,31 @@ class HttpTraceLifecycleTest extends TestCase
         $lifecycle->stopProfiling();
 
         $this->assertSame(1, $client->submitCalls);
+        $this->assertSame(1, $client->resetCalls);
+        $this->assertFalse($lifecycle->hasStarted());
+    }
+
+    public function testStopDoesNotThrowOnSubmitExceptionAndDiscardsState(): void
+    {
+        $config = $this->createConfig([
+            'log_errors' => false,
+        ]);
+
+        $client = $this->createClientMock();
+        $client->submitThrowable = new \RuntimeException('network failed');
+
+        $lifecycle = new HttpTraceLifecycle(
+            $this->createRequest('GET', 'https://example.com/users'),
+            $this->createClientProvider($config, $client),
+            new \Perfbase\Slim\Support\ErrorHandler(false, false),
+            $config
+        );
+
+        $lifecycle->startProfiling();
+        $lifecycle->stopProfiling();
+
+        $this->assertSame(1, $client->submitCalls);
+        $this->assertSame(1, $client->resetCalls);
         $this->assertFalse($lifecycle->hasStarted());
     }
 }

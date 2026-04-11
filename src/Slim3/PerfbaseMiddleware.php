@@ -38,17 +38,28 @@ class PerfbaseMiddleware
     ): ResponseInterface {
         $lifecycle = new HttpTraceLifecycle($request, $this->clientProvider, $this->errorHandler, $this->config);
         $lifecycle->startProfiling();
+        $applicationException = null;
 
         try {
             $response = $next($request, $response);
             $lifecycle->setResponse($response);
-
-            return $response;
         } catch (\Throwable $throwable) {
+            $applicationException = $throwable;
             $lifecycle->setException($throwable->getMessage());
-            throw $throwable;
-        } finally {
-            $lifecycle->stopProfiling();
         }
+
+        try {
+            $lifecycle->stopProfiling();
+        } catch (\Throwable $profilingException) {
+            if ($applicationException === null) {
+                throw $profilingException;
+            }
+        }
+
+        if ($applicationException !== null) {
+            throw $applicationException;
+        }
+
+        return $response;
     }
 }
