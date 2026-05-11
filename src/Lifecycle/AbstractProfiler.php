@@ -90,6 +90,11 @@ abstract class AbstractProfiler
                 return;
             }
 
+            if (!$this->shouldSubmitTrace()) {
+                $this->discardState(false);
+                return;
+            }
+
             $result = $this->client->submitTrace();
             if (!$result->isSuccess()) {
                 $this->discardState(false);
@@ -195,4 +200,9 @@ abstract class AbstractProfiler
     }
 
     abstract protected function shouldProfile(): bool;
+
+    protected function shouldSubmitTrace(): bool
+    {
+        return true;
+    }
 }

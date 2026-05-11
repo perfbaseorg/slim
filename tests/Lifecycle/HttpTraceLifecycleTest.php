@@ -102,8 +102,8 @@ class HttpTraceLifecycleTest extends TestCase
         $lifecycle->setResponse($this->createResponse(201));
         $lifecycle->stopProfiling();
 
-        $this->assertSame('http.GET./articles/{id}', $client->startedSpan);
-        $this->assertSame('http.GET./articles/{id}', $client->stoppedSpan);
+        $this->assertSame('http', $client->startedSpan);
+        $this->assertSame('http', $client->stoppedSpan);
         $this->assertSame('http', $client->attributes['source']);
         $this->assertSame('GET /articles/{id}', $client->attributes['action']);
         $this->assertSame('https://example.com/articles/42', $client->attributes['http_url']);
@@ -111,6 +111,74 @@ class HttpTraceLifecycleTest extends TestCase
         $this->assertSame('user-42', $client->attributes['user_id']);
         $this->assertSame('203.0.113.10', $client->attributes['user_ip']);
         $this->assertSame('Mozilla/5.0', $client->attributes['user_agent']);
+    }
+
+    public function testDisallowedStatusCodeSkipsSubmissionAndResetsTrace(): void
+    {
+        $config = $this->createConfig();
+        $client = $this->createClientMock();
+
+        $lifecycle = new HttpTraceLifecycle(
+            $this->createRequest('GET', 'https://example.com/missing'),
+            $this->createClientProvider($config, $client),
+            new \Perfbase\Slim\Support\ErrorHandler(false, false),
+            $config
+        );
+
+        $lifecycle->startProfiling();
+        $lifecycle->setResponse($this->createResponse(404));
+        $lifecycle->stopProfiling();
+
+        $this->assertSame(1, $client->startCalls);
+        $this->assertSame(1, $client->stopCalls);
+        $this->assertSame(0, $client->submitCalls);
+        $this->assertSame(1, $client->resetCalls);
+        $this->assertSame('404', $client->attributes['http_status_code']);
+    }
+
+    public function testServerErrorStatusCodeSubmitsByDefault(): void
+    {
+        $config = $this->createConfig();
+        $client = $this->createClientMock();
+
+        $lifecycle = new HttpTraceLifecycle(
+            $this->createRequest('GET', 'https://example.com/error'),
+            $this->createClientProvider($config, $client),
+            new \Perfbase\Slim\Support\ErrorHandler(false, false),
+            $config
+        );
+
+        $lifecycle->startProfiling();
+        $lifecycle->setResponse($this->createResponse(503));
+        $lifecycle->stopProfiling();
+
+        $this->assertSame(1, $client->submitCalls);
+        $this->assertSame(0, $client->resetCalls);
+        $this->assertSame('503', $client->attributes['http_status_code']);
+    }
+
+    public function testAllowedCustomStatusCodeCanBeSubmitted(): void
+    {
+        $config = $this->createConfig([
+            'profile_http_status_codes' => [200, 404],
+        ]);
+
+        $client = $this->createClientMock();
+
+        $lifecycle = new HttpTraceLifecycle(
+            $this->createRequest('GET', 'https://example.com/missing'),
+            $this->createClientProvider($config, $client),
+            new \Perfbase\Slim\Support\ErrorHandler(false, false),
+            $config
+        );
+
+        $lifecycle->startProfiling();
+        $lifecycle->setResponse($this->createResponse(404));
+        $lifecycle->stopProfiling();
+
+        $this->assertSame(1, $client->submitCalls);
+        $this->assertSame(0, $client->resetCalls);
+        $this->assertSame('404', $client->attributes['http_status_code']);
     }
 
     public function testUserIdResolverCanReturnScalarValue(): void
@@ -312,7 +380,7 @@ class HttpTraceLifecycleTest extends TestCase
         $lifecycle->startProfiling();
         $lifecycle->stopProfiling();
 
-        $this->assertSame('http.GET./', $client->startedSpan);
+        $this->assertSame('http', $client->startedSpan);
         $this->assertSame('https://example.com/', $client->attributes['http_url']);
     }
 

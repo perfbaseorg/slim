@@ -33,10 +33,81 @@ class PerfbaseMiddlewareTest extends TestCase
         );
 
         $this->assertSame(202, $response->getStatusCode());
-        $this->assertSame('http.GET./users/{id}', $client->startedSpan);
+        $this->assertSame('http', $client->startedSpan);
         $this->assertSame('GET /users/{id}', $client->attributes['action']);
         $this->assertSame('https://example.com/users/42', $client->attributes['http_url']);
         $this->assertSame('202', $client->attributes['http_status_code']);
+    }
+
+    public function testInvokeSkipsSubmissionForDisallowedStatusCodeByDefault(): void
+    {
+        $config = $this->createConfig();
+        $client = $this->createClientMock();
+
+        $middleware = new PerfbaseMiddleware($config, static function ($sdkConfig = null) use ($client) {
+            return $client;
+        });
+
+        $response = $middleware(
+            $this->createRequest('GET', 'https://example.com/missing'),
+            $this->createResponse(200),
+            static function ($request, $response) {
+                return $response->withStatus(404);
+            }
+        );
+
+        $this->assertSame(404, $response->getStatusCode());
+        $this->assertSame(0, $client->submitCalls);
+        $this->assertSame(1, $client->resetCalls);
+        $this->assertSame('404', $client->attributes['http_status_code']);
+    }
+
+    public function testInvokeSubmitsServerErrorStatusCodeByDefault(): void
+    {
+        $config = $this->createConfig();
+        $client = $this->createClientMock();
+
+        $middleware = new PerfbaseMiddleware($config, static function ($sdkConfig = null) use ($client) {
+            return $client;
+        });
+
+        $response = $middleware(
+            $this->createRequest('GET', 'https://example.com/error'),
+            $this->createResponse(200),
+            static function ($request, $response) {
+                return $response->withStatus(503);
+            }
+        );
+
+        $this->assertSame(503, $response->getStatusCode());
+        $this->assertSame(1, $client->submitCalls);
+        $this->assertSame(0, $client->resetCalls);
+        $this->assertSame('503', $client->attributes['http_status_code']);
+    }
+
+    public function testInvokeCanSubmitConfigured404Response(): void
+    {
+        $config = $this->createConfig([
+            'profile_http_status_codes' => [200, 404],
+        ]);
+        $client = $this->createClientMock();
+
+        $middleware = new PerfbaseMiddleware($config, static function ($sdkConfig = null) use ($client) {
+            return $client;
+        });
+
+        $response = $middleware(
+            $this->createRequest('GET', 'https://example.com/missing'),
+            $this->createResponse(200),
+            static function ($request, $response) {
+                return $response->withStatus(404);
+            }
+        );
+
+        $this->assertSame(404, $response->getStatusCode());
+        $this->assertSame(1, $client->submitCalls);
+        $this->assertSame(0, $client->resetCalls);
+        $this->assertSame('404', $client->attributes['http_status_code']);
     }
 
     public function testInvokeCapturesExceptionAndRethrows(): void

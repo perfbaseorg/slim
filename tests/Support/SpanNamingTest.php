@@ -14,7 +14,7 @@ class SpanNamingTest extends TestCase
             'route' => new FakeRoute('/articles/{id}', 'articles.show'),
         ]);
 
-        $this->assertSame('http.GET./articles/{id}', SpanNaming::forHttp($request));
+        $this->assertSame('http', SpanNaming::forHttp($request));
         $this->assertSame('GET /articles/{id}', SpanNaming::httpAction($request));
         $this->assertSame('articles.show', SpanNaming::routeName($request));
     }
@@ -23,13 +23,13 @@ class SpanNamingTest extends TestCase
     {
         $request = $this->createRequest('POST', 'https://example.com/checkouts/123?token=abc');
 
-        $this->assertSame('http.POST./checkouts/123', SpanNaming::forHttp($request));
+        $this->assertSame('http', SpanNaming::forHttp($request));
         $this->assertSame('POST /checkouts/123', SpanNaming::httpAction($request));
     }
 
     public function testCliNamingUsesCommandName(): void
     {
-        $this->assertSame('cli.cache:warm', SpanNaming::forCli('cache:warm'));
+        $this->assertSame('cli', SpanNaming::forCli('cache:warm'));
         $this->assertSame('cli.cache:warm', SpanNaming::cliAction('cache:warm'));
     }
 }

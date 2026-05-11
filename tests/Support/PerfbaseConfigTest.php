@@ -19,6 +19,7 @@ class PerfbaseConfigTest extends TestCase
         $this->assertSame('production', $config->environment());
         $this->assertSame(['*'], $config->includePatterns('http'));
         $this->assertSame(['*'], $config->includePatterns('cli'));
+        $this->assertSame([...range(200, 299), ...range(500, 599)], $config->profileHttpStatusCodes());
     }
 
     public function testEnabledConfigRequiresApiKey(): void
@@ -39,6 +40,17 @@ class PerfbaseConfigTest extends TestCase
         PerfbaseConfig::from([
             'api_key' => 'abc123',
             'sample_rate' => 1.5,
+        ]);
+    }
+
+    public function testRejectsInvalidProfileHttpStatusCodes(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('profile_http_status_codes');
+
+        PerfbaseConfig::from([
+            'api_key' => 'abc123',
+            'profile_http_status_codes' => '200,201',
         ]);
     }
 
@@ -88,5 +100,15 @@ class PerfbaseConfigTest extends TestCase
 
         $this->assertSame([], $config->excludePatterns('http'));
         $this->assertSame([], $config->excludePatterns('cli'));
+    }
+
+    public function testProfileHttpStatusCodesAreNormalized(): void
+    {
+        $config = PerfbaseConfig::from([
+            'api_key' => 'abc123',
+            'profile_http_status_codes' => [200, '201', '404', 'bad'],
+        ]);
+
+        $this->assertSame([200, 201, 404], $config->profileHttpStatusCodes());
     }
 }

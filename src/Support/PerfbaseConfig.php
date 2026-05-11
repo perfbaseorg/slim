@@ -43,6 +43,10 @@ class PerfbaseConfig
             $merged['exclude'] = array_replace(self::defaults()['exclude'], $config['exclude']);
         }
 
+        if (array_key_exists('profile_http_status_codes', $config) && is_array($config['profile_http_status_codes'])) {
+            $merged['profile_http_status_codes'] = $config['profile_http_status_codes'];
+        }
+
         self::validate($merged);
 
         return new self($merged);
@@ -60,6 +64,7 @@ class PerfbaseConfig
             'api_key' => '',
             'api_url' => 'https://ingress.perfbase.cloud',
             'sample_rate' => 0.1,
+            'profile_http_status_codes' => [...range(200, 299), ...range(500, 599)],
             'timeout' => 10,
             'proxy' => null,
             'flags' => FeatureFlags::DefaultFlags,
@@ -103,6 +108,33 @@ class PerfbaseConfig
     public function sampleRate(): float
     {
         return (float) $this->config['sample_rate'];
+    }
+
+    /**
+     * @return array<int, int>
+     */
+    public function profileHttpStatusCodes(): array
+    {
+        $statusCodes = $this->config['profile_http_status_codes'] ?? [...range(200, 299), ...range(500, 599)];
+
+        if (!is_array($statusCodes)) {
+            return [...range(200, 299), ...range(500, 599)];
+        }
+
+        $normalized = [];
+
+        foreach ($statusCodes as $statusCode) {
+            if (is_int($statusCode)) {
+                $normalized[] = $statusCode;
+                continue;
+            }
+
+            if (is_string($statusCode) && ctype_digit($statusCode)) {
+                $normalized[] = (int) $statusCode;
+            }
+        }
+
+        return array_values(array_unique($normalized));
     }
 
     public function environment(): string
@@ -183,6 +215,11 @@ class PerfbaseConfig
         $sampleRate = $config['sample_rate'] ?? null;
         if (!is_numeric($sampleRate) || (float) $sampleRate < 0.0 || (float) $sampleRate > 1.0) {
             throw new InvalidArgumentException('The "sample_rate" option must be between 0.0 and 1.0.');
+        }
+
+        $httpStatusCodes = $config['profile_http_status_codes'] ?? null;
+        if (!is_array($httpStatusCodes)) {
+            throw new InvalidArgumentException('The "profile_http_status_codes" option must be an array of HTTP status codes.');
         }
 
         $timeout = $config['timeout'] ?? null;

@@ -24,8 +24,8 @@ class CliTraceRunnerTest extends TestCase
         });
 
         $this->assertSame(7, $result);
-        $this->assertSame('cli.cache:warm', $client->startedSpan);
-        $this->assertSame('cli.cache:warm', $client->stoppedSpan);
+        $this->assertSame('cli', $client->startedSpan);
+        $this->assertSame('cli', $client->stoppedSpan);
         $this->assertSame('cli', $client->attributes['source']);
         $this->assertSame('cli.cache:warm', $client->attributes['action']);
         $this->assertSame('7', $client->attributes['exit_code']);
@@ -138,7 +138,7 @@ class CliTraceRunnerTest extends TestCase
         });
 
         $this->assertSame(1, $client->startCalls);
-        $this->assertSame('cli.cache:clear', $client->startedSpan);
+        $this->assertSame('cli', $client->startedSpan);
     }
 
     public function testNullReturnDoesNotSetExitCode(): void

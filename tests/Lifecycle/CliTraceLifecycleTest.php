@@ -65,8 +65,8 @@ class CliTraceLifecycleTest extends TestCase
         $lifecycle->setExitCode(0);
         $lifecycle->stopProfiling();
 
-        $this->assertSame('cli.cache:warm', $client->startedSpan);
-        $this->assertSame('cli.cache:warm', $client->stoppedSpan);
+        $this->assertSame('cli', $client->startedSpan);
+        $this->assertSame('cli', $client->stoppedSpan);
         $this->assertSame('cli', $client->attributes['source']);
         $this->assertSame('cli.cache:warm', $client->attributes['action']);
         $this->assertSame('0', $client->attributes['exit_code']);

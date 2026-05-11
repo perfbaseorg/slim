@@ -129,6 +129,7 @@ $config = [
     'api_key' => getenv('PERFBASE_API_KEY'),
     'api_url' => 'https://ingress.perfbase.cloud',
     'sample_rate' => 0.1,
+    'profile_http_status_codes' => [...range(200, 299), ...range(500, 599)],
     'timeout' => 10,
     'proxy' => null,
     'flags' => FeatureFlags::DefaultFlags,
@@ -164,6 +165,7 @@ $config = [
 | `api_key` | `string` | `''` | Required when profiling is enabled |
 | `api_url` | `string` | `https://ingress.perfbase.cloud` | Receiver base URL |
 | `sample_rate` | `float` | `0.1` | Between `0.0` and `1.0` |
+| `profile_http_status_codes` | `int[]` | `[...range(200, 299), ...range(500, 599)]` | HTTP responses outside this allowlist are dropped instead of submitted |
 | `timeout` | `int` | `10` | Request timeout in seconds |
 | `proxy` | `string|null` | `null` | Optional outbound proxy URL |
 | `flags` | `int` | `FeatureFlags::DefaultFlags` | SDK feature flags passed to the extension |
@@ -179,6 +181,7 @@ Validation rules:
 
 - `api_url` must be a valid URL
 - `sample_rate` must be between `0.0` and `1.0`
+- `profile_http_status_codes` must be an array of HTTP status codes
 - `timeout` must be at least `1`
 - `flags` must be a non-negative integer
 - `user_id_resolver` must be callable or `null`
@@ -190,7 +193,10 @@ Both middleware implementations share the same lifecycle behavior:
 - profiling starts before the downstream handler runs
 - response status is captured on success
 - exception messages are captured on failure
-- cleanup and trace submission happen in `finally`
+- cleanup happens in `finally`
+- only responses whose status code is in `profile_http_status_codes` are submitted
+
+The default `[...range(200, 299), ...range(500, 599)]` keeps successful responses and server errors, while still dropping 404s and other non-allowed statuses. Add codes such as `404` to the array if you want to retain them.
 
 Recorded HTTP attributes include:
 

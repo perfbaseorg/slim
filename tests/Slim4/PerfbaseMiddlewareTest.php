@@ -43,10 +43,108 @@ class PerfbaseMiddlewareTest extends TestCase
         $response = $middleware->process($request, $handler);
 
         $this->assertSame(204, $response->getStatusCode());
-        $this->assertSame('http.GET./articles/{id}', $client->startedSpan);
+        $this->assertSame('http', $client->startedSpan);
         $this->assertSame('GET /articles/{id}', $client->attributes['action']);
         $this->assertSame('https://example.com/articles/42', $client->attributes['http_url']);
         $this->assertSame('204', $client->attributes['http_status_code']);
+    }
+
+    public function testProcessSkipsSubmissionForDisallowedStatusCodeByDefault(): void
+    {
+        $config = $this->createConfig();
+        $client = $this->createClientMock();
+
+        $middleware = new PerfbaseMiddleware($config, static function ($sdkConfig = null) use ($client) {
+            return $client;
+        });
+
+        $request = $this->createRequest('GET', 'https://example.com/missing');
+        $handler = new class($this->createResponse(404)) implements RequestHandlerInterface {
+            private ResponseInterface $response;
+
+            public function __construct(ResponseInterface $response)
+            {
+                $this->response = $response;
+            }
+
+            public function handle(\Psr\Http\Message\ServerRequestInterface $request): ResponseInterface
+            {
+                return $this->response;
+            }
+        };
+
+        $response = $middleware->process($request, $handler);
+
+        $this->assertSame(404, $response->getStatusCode());
+        $this->assertSame(0, $client->submitCalls);
+        $this->assertSame(1, $client->resetCalls);
+        $this->assertSame('404', $client->attributes['http_status_code']);
+    }
+
+    public function testProcessSubmitsServerErrorStatusCodeByDefault(): void
+    {
+        $config = $this->createConfig();
+        $client = $this->createClientMock();
+
+        $middleware = new PerfbaseMiddleware($config, static function ($sdkConfig = null) use ($client) {
+            return $client;
+        });
+
+        $request = $this->createRequest('GET', 'https://example.com/error');
+        $handler = new class($this->createResponse(503)) implements RequestHandlerInterface {
+            private ResponseInterface $response;
+
+            public function __construct(ResponseInterface $response)
+            {
+                $this->response = $response;
+            }
+
+            public function handle(\Psr\Http\Message\ServerRequestInterface $request): ResponseInterface
+            {
+                return $this->response;
+            }
+        };
+
+        $response = $middleware->process($request, $handler);
+
+        $this->assertSame(503, $response->getStatusCode());
+        $this->assertSame(1, $client->submitCalls);
+        $this->assertSame(0, $client->resetCalls);
+        $this->assertSame('503', $client->attributes['http_status_code']);
+    }
+
+    public function testProcessCanSubmitConfigured404Response(): void
+    {
+        $config = $this->createConfig([
+            'profile_http_status_codes' => [200, 404],
+        ]);
+        $client = $this->createClientMock();
+
+        $middleware = new PerfbaseMiddleware($config, static function ($sdkConfig = null) use ($client) {
+            return $client;
+        });
+
+        $request = $this->createRequest('GET', 'https://example.com/missing');
+        $handler = new class($this->createResponse(404)) implements RequestHandlerInterface {
+            private ResponseInterface $response;
+
+            public function __construct(ResponseInterface $response)
+            {
+                $this->response = $response;
+            }
+
+            public function handle(\Psr\Http\Message\ServerRequestInterface $request): ResponseInterface
+            {
+                return $this->response;
+            }
+        };
+
+        $response = $middleware->process($request, $handler);
+
+        $this->assertSame(404, $response->getStatusCode());
+        $this->assertSame(1, $client->submitCalls);
+        $this->assertSame(0, $client->resetCalls);
+        $this->assertSame('404', $client->attributes['http_status_code']);
     }
 
     public function testProcessFallsBackToPathWhenRouteMetadataIsMissing(): void
@@ -74,7 +172,7 @@ class PerfbaseMiddlewareTest extends TestCase
         };
 
         $middleware->process($request, $handler);
-        $this->assertSame('http.GET./articles/42', $client->startedSpan);
+        $this->assertSame('http', $client->startedSpan);
     }
 
     public function testProcessCapturesExceptionAndRethrows(): void

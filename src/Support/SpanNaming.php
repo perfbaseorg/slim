@@ -8,7 +8,7 @@ class SpanNaming
 {
     public static function forHttp(ServerRequestInterface $request): string
     {
-        return sprintf('http.%s.%s', $request->getMethod(), self::httpIdentifier($request));
+        return 'http';
     }
 
     public static function httpAction(ServerRequestInterface $request): string
@@ -18,7 +18,7 @@ class SpanNaming
 
     public static function forCli(string $commandName): string
     {
-        return sprintf('cli.%s', $commandName);
+        return 'cli';
     }
 
     public static function cliAction(string $commandName): string

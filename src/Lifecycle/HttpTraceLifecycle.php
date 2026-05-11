@@ -14,6 +14,8 @@ class HttpTraceLifecycle extends AbstractProfiler
 {
     private ServerRequestInterface $request;
 
+    private ?int $responseStatusCode = null;
+
     public function __construct(
         ServerRequestInterface $request,
         PerfbaseClientProvider $clientProvider,
@@ -26,7 +28,8 @@ class HttpTraceLifecycle extends AbstractProfiler
 
     public function setResponse(ResponseInterface $response): void
     {
-        $this->setAttribute('http_status_code', (string) $response->getStatusCode());
+        $this->responseStatusCode = $response->getStatusCode();
+        $this->setAttribute('http_status_code', (string) $this->responseStatusCode);
     }
 
     protected function shouldProfile(): bool
@@ -59,6 +62,15 @@ class HttpTraceLifecycle extends AbstractProfiler
         if ($userId !== null && $userId !== '') {
             $this->setAttribute('user_id', $userId);
         }
+    }
+
+    protected function shouldSubmitTrace(): bool
+    {
+        if ($this->responseStatusCode === null) {
+            return true;
+        }
+
+        return in_array($this->responseStatusCode, $this->config->profileHttpStatusCodes(), true);
     }
 
     /**
