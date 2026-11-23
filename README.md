@@ -23,13 +23,13 @@
 - HTTP request profiling for Slim 4
 - Manual CLI profiling for non-HTTP entrypoints
 - Per-context include and exclude filters for `http` and `cli`
-- Low-cardinality span naming based on route patterns when available
+- Low-cardinality action naming based on route patterns when available
 - Fail-open behavior so profiling issues do not break the host application
 
 ## Requirements
 
-- PHP `>=7.4 <8.6`
-- `perfbase/php-sdk ^1.0`
+- PHP `>=7.4 <8.7` (Slim 4.15 itself declares support up to PHP 8.5)
+- `perfbase/php-sdk ^1.9`
 - `slim/slim ^3.0 || ^4.0`
 - The native Perfbase PHP extension
 
@@ -167,8 +167,8 @@ $config = [
 | `sample_rate` | `float` | `0.1` | Between `0.0` and `1.0` |
 | `profile_http_status_codes` | `int[]` | `[...range(200, 299), ...range(500, 599)]` | HTTP responses outside this allowlist are dropped instead of submitted |
 | `timeout` | `int` | `10` | Request timeout in seconds |
-| `proxy` | `string|null` | `null` | Optional outbound proxy URL |
-| `flags` | `int` | `FeatureFlags::DefaultFlags` | SDK feature flags passed to the extension |
+| `proxy` | `string|null` | `null` | Optional outbound proxy URL (`http`, `https`, `socks5` or `socks5h`) |
+| `flags` | `int` | `FeatureFlags::DefaultFlags` | SDK feature flags passed to the extension (see [Feature Flags](#feature-flags)) |
 | `environment` | `string` | `production` | Added to each trace |
 | `app_version` | `string` | `''` | Added to each trace |
 | `include.http` | `string[]` | `['*']` | HTTP allowlist patterns |
@@ -177,14 +177,34 @@ $config = [
 | `exclude.cli` | `string[]` | `[]` | CLI denylist patterns |
 | `user_id_resolver` | `callable|null` | `null` | Optional callback used to derive `user_id` from the request |
 
-Validation rules:
+Values read with `getenv()` arrive as strings, or `false` when the variable is unset. Before validation the package trims them, converts integer strings for `timeout` and `flags`, and treats empty or unset `api_url`, `proxy`, `timeout`, `flags` and `sample_rate` values as "use the default".
 
-- `api_url` must be a valid URL
+An empty `api_key` while `enabled` is `true` disables profiling (and logs it when `log_errors` is on) instead of throwing, so an unset environment variable cannot break the application. With `debug` set to `true` it throws an `InvalidArgumentException` instead.
+
+Validation rules (an invalid value throws `InvalidArgumentException` when the middleware or runner is constructed):
+
+- `api_url` must be a valid URL (the SDK additionally requires HTTPS; a non-HTTPS URL disables profiling and is reported through the error handler)
 - `sample_rate` must be between `0.0` and `1.0`
 - `profile_http_status_codes` must be an array of HTTP status codes
 - `timeout` must be at least `1`
 - `flags` must be a non-negative integer
 - `user_id_resolver` must be callable or `null`
+
+### Feature Flags
+
+```php
+use Perfbase\SDK\FeatureFlags;
+
+'flags' => FeatureFlags::DefaultFlags;
+'flags' => FeatureFlags::AllFlags;
+'flags' => FeatureFlags::TrackCpuTime | FeatureFlags::TrackPdo;
+```
+
+- `DefaultFlags` (the default): everything except `TrackCpuTime` and `TrackMemoryAllocation`.
+- `AllFlags` (`0`): the extension's default set, i.e. everything except the opt-in `UsePreciseClock` and `TrackCpuTime`.
+- A mask of only opt-in flags (`TrackCpuTime`, `UsePreciseClock`) adds them to the extension's default set; any other mask enables exactly the flags named.
+
+Available flags: `UsePreciseClock`, `TrackCpuTime`, `TrackMemoryAllocation`, `TrackExceptions`, `TrackFileCompilation`, `TrackPdo`, `TrackMongodb`, `TrackElasticsearch`, `TrackCaches`, `TrackHttp`, `TrackMail`, `TrackFileOperations`, `TrackProc`, `TrackProcessList`, `TrackErrors`, `TrackMagicMethods`, `TrackOpcache`, `TrackStreams` (PHP 8.6+). See the [PHP SDK README](https://github.com/perfbaseorg/php-sdk#available-feature-flags) for what each one records.
 
 ## HTTP Profiling
 
@@ -193,7 +213,8 @@ Both middleware implementations share the same lifecycle behavior:
 - profiling starts before the downstream handler runs
 - response status is captured on success
 - exception messages are captured on failure
-- cleanup happens in `finally`
+- the trace is finished on both the success and the exception path
+- the application's response is always returned and the application's own exception is always rethrown; a profiling failure (including `submitTrace()` throwing) never replaces either. In `debug` mode a profiling failure on an otherwise successful request is rethrown
 - only responses whose status code is in `profile_http_status_codes` are submitted
 
 The default `[...range(200, 299), ...range(500, 599)]` keeps successful responses and server errors, while still dropping 404s and other non-allowed statuses. Add codes such as `404` to the array if you want to retain them.
@@ -213,34 +234,31 @@ Recorded HTTP attributes include:
 - `user_agent`
 - `user_id` when `user_id_resolver` returns one
 
-### Span Naming
+### Span and Action Naming
 
-HTTP span naming is intentionally low-cardinality:
+HTTP span names are fixed as `http`. HTTP action names are intentionally low-cardinality:
 
 - preferred: `METHOD /route/{pattern}`
 - fallback: `METHOD /raw/path`
 
 Examples:
 
-- `http.GET./articles/{id}`
-- `http.POST./sessions`
-- `http.GET./health`
+- span: `http`, action: `GET /articles/{id}`
+- span: `http`, action: `POST /sessions`
+- span: `http`, action: `GET /health`
 
-The `action` attribute follows the same rule without the `http.` prefix:
-
-- `GET /articles/{id}`
-- `POST /sessions`
+CLI span names are fixed as `cli`. CLI actions use `cli.{command}`.
 
 ### URL Handling
 
-`http_url` keeps the scheme, authority, and path, but strips the query string.
+`http_url` is the full request URL including the query string, because the query often identifies the operation (`/ajax?method=example`). It is passed through the SDK's `UrlSanitizer`, which replaces the values of credential-looking parameters (`token`, `password`, `api_key`, `signature`, `nonce`, session IDs, `email`, and similar) with `REDACTED` and drops user info and the fragment.
 
 Example:
 
-- request URL: `https://example.com/articles/42?token=secret`
-- recorded `http_url`: `https://example.com/articles/42`
+- request URL: `https://example.com/ajax?method=example&token=secret`
+- recorded `http_url`: `https://example.com/ajax?method=example&token=REDACTED`
 
-This is intentional so tokens and other sensitive query parameters are not emitted in traces.
+The `action` attribute never contains the query string.
 
 ### User Metadata
 
@@ -314,12 +332,12 @@ Examples:
 'include' => [
     'cli' => [
         'cache:*',
-        '/^queue:(work|listen)$/',
+        '/^reports:(daily|weekly)$/',
     ],
 ],
 'exclude' => [
     'cli' => [
-        'queue:listen',
+        'reports:weekly',
     ],
 ],
 ```
@@ -416,7 +434,19 @@ CLI behavior:
 - `action=cli.{command}`
 - integer callback returns are recorded as `exit_code`
 - thrown exceptions are recorded as `exception` and rethrown
-- cleanup still happens in `finally`
+- the trace is finished even when the callback throws
+
+### Long-running processes
+
+Do not wrap a queue worker, scheduler loop or other daemon in a single `profile()` call: the trace would only end when the process exits. Profile each unit of work instead, and do not nest `profile()` calls (the SDK ignores a second span with the same name, so the inner call would end and submit the outer trace):
+
+```php
+while ($job = $queue->reserve()) {
+    $runner->profile('job:' . $job->name(), function () use ($job): int {
+        return $job->handle();
+    });
+}
+```
 
 ## Runtime Behavior
 
@@ -436,7 +466,7 @@ When `debug=true`:
 
 - Keep `sample_rate` below `1.0` unless you explicitly want full capture.
 - Use route-pattern filters instead of raw-path filters where possible to keep rules stable.
-- Do not rely on query strings for naming or filtering; they are intentionally excluded.
+- Do not rely on query strings for naming or filtering; they are excluded from `action` and filter components (they only appear, sanitized, in `http_url`).
 - Provide `user_id_resolver` only if your application already has a stable notion of user identity.
 - If you use reverse proxies or CDNs, ensure client IP headers are trustworthy in your environment before relying on `user_ip`.
 

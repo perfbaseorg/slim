@@ -33,6 +33,8 @@ class PerfbaseConfig
             $config = [];
         }
 
+        $config = self::normalize($config);
+
         $merged = array_replace_recursive(self::defaults(), $config);
 
         if (array_key_exists('include', $config) && is_array($config['include'])) {
@@ -200,12 +202,67 @@ class PerfbaseConfig
     }
 
     /**
+     * Values usually come from getenv() / $_ENV and arrive as strings ("12",
+     * "") or `false` when unset. The SDK Config is type-strict, so empty values
+     * fall back to the defaults and numeric strings become integers before
+     * validation. Anything else is left for validate() to reject.
+     *
+     * @param array<string, mixed> $config
+     * @return array<string, mixed>
+     */
+    private static function normalize(array $config): array
+    {
+        $defaults = self::defaults();
+
+        if (array_key_exists('api_key', $config)) {
+            $config['api_key'] = is_string($config['api_key']) ? trim($config['api_key']) : '';
+        }
+
+        foreach (['api_url', 'proxy'] as $key) {
+            if (!array_key_exists($key, $config)) {
+                continue;
+            }
+
+            $value = $config[$key];
+            if ($value === null || $value === false || (is_string($value) && trim($value) === '')) {
+                $config[$key] = $defaults[$key];
+            } elseif (is_string($value)) {
+                $config[$key] = trim($value);
+            }
+        }
+
+        foreach (['timeout', 'flags', 'sample_rate'] as $key) {
+            if (!array_key_exists($key, $config)) {
+                continue;
+            }
+
+            $value = $config[$key];
+            if ($value === null || $value === false || (is_string($value) && trim($value) === '')) {
+                $config[$key] = $defaults[$key];
+            } elseif ($key !== 'sample_rate' && is_string($value) && preg_match('/^\s*\d+\s*$/', $value) === 1) {
+                $config[$key] = (int) $value;
+            }
+        }
+
+        return $config;
+    }
+
+    /**
      * @param array<string, mixed> $config
      */
     private static function validate(array $config): void
     {
         if (!empty($config['enabled']) && trim((string) ($config['api_key'] ?? '')) === '') {
-            throw new InvalidArgumentException('The "api_key" option must be configured when profiling is enabled.');
+            // A missing key (e.g. an unset environment variable) disables
+            // profiling instead of breaking the application at boot. Debug
+            // mode keeps the hard failure so the misconfiguration is obvious.
+            if (!empty($config['debug'])) {
+                throw new InvalidArgumentException('The "api_key" option must be configured when profiling is enabled.');
+            }
+
+            if (!array_key_exists('log_errors', $config) || !empty($config['log_errors'])) {
+                error_log('Perfbase profiling disabled: the "api_key" option is empty.');
+            }
         }
 
         if (filter_var((string) ($config['api_url'] ?? ''), FILTER_VALIDATE_URL) === false) {

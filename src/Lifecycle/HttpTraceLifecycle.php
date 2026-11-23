@@ -7,6 +7,7 @@ use Perfbase\Slim\Support\FilterMatcher;
 use Perfbase\Slim\Support\PerfbaseClientProvider;
 use Perfbase\Slim\Support\PerfbaseConfig;
 use Perfbase\Slim\Support\SpanNaming;
+use Perfbase\SDK\Utils\UrlSanitizer;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 
@@ -99,6 +100,11 @@ class HttpTraceLifecycle extends AbstractProfiler
         return array_values(array_unique($components));
     }
 
+    /**
+     * Full request URL. The query string is kept because it often identifies
+     * the operation (`?method=example`); credential-looking parameter values
+     * are redacted, and user info and the fragment are dropped, by the SDK.
+     */
     private function resolveHttpUrl(): string
     {
         $uri = $this->request->getUri();
@@ -114,7 +120,12 @@ class HttpTraceLifecycle extends AbstractProfiler
 
         $url .= $this->normalizePath($uri->getPath());
 
-        return $url;
+        $query = $uri->getQuery();
+        if ($query !== '') {
+            $url .= '?' . $query;
+        }
+
+        return UrlSanitizer::sanitize($url);
     }
 
     private function resolveUserId(): ?string

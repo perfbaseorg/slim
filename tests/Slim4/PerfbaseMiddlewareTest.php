@@ -5,6 +5,7 @@ namespace Perfbase\Slim\Tests\Slim4;
 use Perfbase\Slim\Slim4\PerfbaseMiddleware;
 use Perfbase\Slim\Tests\FakeRoute;
 use Perfbase\Slim\Tests\TestCase;
+use Perfbase\SDK\Exception\PerfbaseException;
 use Perfbase\SDK\SubmitResult;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Server\RequestHandlerInterface;
@@ -45,7 +46,7 @@ class PerfbaseMiddlewareTest extends TestCase
         $this->assertSame(204, $response->getStatusCode());
         $this->assertSame('http', $client->startedSpan);
         $this->assertSame('GET /articles/{id}', $client->attributes['action']);
-        $this->assertSame('https://example.com/articles/42', $client->attributes['http_url']);
+        $this->assertSame('https://example.com/articles/42?token=REDACTED', $client->attributes['http_url']);
         $this->assertSame('204', $client->attributes['http_status_code']);
     }
 
@@ -273,5 +274,85 @@ class PerfbaseMiddlewareTest extends TestCase
         $this->expectExceptionMessage('Trace submission failed (retryable_failure): Service Unavailable');
 
         $middleware->process($request, $handler);
+    }
+
+    public function testSubmitTraceThrowingKeepsTheApplicationResponse(): void
+    {
+        $config = $this->createConfig(['log_errors' => false]);
+        $client = $this->createClientMock();
+        $client->submitThrowable = new PerfbaseException('Extension returned empty trace data');
+
+        $middleware = new PerfbaseMiddleware($config, static function ($sdkConfig = null) use ($client) {
+            return $client;
+        });
+
+        $handler = new class($this->createResponse(201)) implements RequestHandlerInterface {
+            private ResponseInterface $response;
+
+            public function __construct(ResponseInterface $response)
+            {
+                $this->response = $response;
+            }
+
+            public function handle(\Psr\Http\Message\ServerRequestInterface $request): ResponseInterface
+            {
+                return $this->response;
+            }
+        };
+
+        $response = $middleware->process($this->createRequest('GET', 'https://example.com/users'), $handler);
+
+        $this->assertSame(201, $response->getStatusCode());
+        $this->assertSame(1, $client->submitCalls);
+    }
+
+    public function testSubmitTraceThrowingRethrowsTheApplicationException(): void
+    {
+        $config = $this->createConfig(['log_errors' => false]);
+        $client = $this->createClientMock();
+        $client->submitThrowable = new PerfbaseException('Extension returned empty trace data');
+
+        $middleware = new PerfbaseMiddleware($config, static function ($sdkConfig = null) use ($client) {
+            return $client;
+        });
+
+        $handler = new class implements RequestHandlerInterface {
+            public function handle(\Psr\Http\Message\ServerRequestInterface $request): ResponseInterface
+            {
+                throw new RuntimeException('app failed');
+            }
+        };
+
+        try {
+            $middleware->process($this->createRequest('GET', 'https://example.com/fail'), $handler);
+            $this->fail('Expected exception was not thrown.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame('app failed', $exception->getMessage());
+        }
+
+        $this->assertSame(1, $client->submitCalls);
+    }
+
+    public function testDebugSubmitTraceThrowingStillRethrowsTheApplicationException(): void
+    {
+        $config = $this->createConfig(['debug' => true, 'log_errors' => false]);
+        $client = $this->createClientMock();
+        $client->submitThrowable = new PerfbaseException('Extension returned empty trace data');
+
+        $middleware = new PerfbaseMiddleware($config, static function ($sdkConfig = null) use ($client) {
+            return $client;
+        });
+
+        $handler = new class implements RequestHandlerInterface {
+            public function handle(\Psr\Http\Message\ServerRequestInterface $request): ResponseInterface
+            {
+                throw new RuntimeException('app failed');
+            }
+        };
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('app failed');
+
+        $middleware->process($this->createRequest('GET', 'https://example.com/fail'), $handler);
     }
 }

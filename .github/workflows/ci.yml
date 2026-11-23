@@ -38,17 +38,23 @@ jobs:
         run: ./vendor/bin/phpunit
 
   slim4:
-    name: PHPStan and PHPUnit for Slim 4 on PHP 8.0
+    name: PHPStan and PHPUnit for Slim 4 on PHP ${{ matrix.php }}
     runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        # Slim 4.15 declares support up to PHP 8.5; add 8.6 once a Slim release admits it.
+        php: ['8.0', '8.5']
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Set up PHP 8.0
+      - name: Set up PHP ${{ matrix.php }}
         uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.0'
+          php-version: ${{ matrix.php }}
           tools: composer
           cache: composer
 

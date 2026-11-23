@@ -106,7 +106,8 @@ class HttpTraceLifecycleTest extends TestCase
         $this->assertSame('http', $client->stoppedSpan);
         $this->assertSame('http', $client->attributes['source']);
         $this->assertSame('GET /articles/{id}', $client->attributes['action']);
-        $this->assertSame('https://example.com/articles/42', $client->attributes['http_url']);
+        $this->assertSame('https://example.com/articles/42?token=REDACTED', $client->attributes['http_url']);
+        $this->assertStringNotContainsString('token', $client->attributes['action']);
         $this->assertSame('201', $client->attributes['http_status_code']);
         $this->assertSame('user-42', $client->attributes['user_id']);
         $this->assertSame('203.0.113.10', $client->attributes['user_ip']);
@@ -491,5 +492,26 @@ class HttpTraceLifecycleTest extends TestCase
         $this->assertSame(1, $client->submitCalls);
         $this->assertSame(1, $client->resetCalls);
         $this->assertFalse($lifecycle->hasStarted());
+    }
+
+    public function testHttpUrlKeepsQueryStringAndRedactsCredentials(): void
+    {
+        $config = $this->createConfig();
+        $request = $this->createRequest('GET', 'https://user:pass@example.com/ajax?method=example&token=secret#frag');
+        $client = $this->createClientMock();
+
+        $lifecycle = new HttpTraceLifecycle(
+            $request,
+            $this->createClientProvider($config, $client),
+            new \Perfbase\Slim\Support\ErrorHandler(false, false),
+            $config
+        );
+
+        $lifecycle->startProfiling();
+        $lifecycle->setResponse($this->createResponse(200));
+        $lifecycle->stopProfiling();
+
+        $this->assertSame('https://example.com/ajax?method=example&token=REDACTED', $client->attributes['http_url']);
+        $this->assertSame('GET /ajax', $client->attributes['action']);
     }
 }
