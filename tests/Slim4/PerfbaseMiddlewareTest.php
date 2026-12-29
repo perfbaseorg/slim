@@ -203,7 +203,7 @@ class PerfbaseMiddlewareTest extends TestCase
             $this->assertSame('middleware failure', $exception->getMessage());
         }
 
-        $this->assertSame('middleware failure', $client->attributes['exception']);
+        $this->assertSame(RuntimeException::class, $client->attributes['exception']);
         $this->assertSame(1, $client->stopCalls);
         $this->assertSame(1, $client->submitCalls);
     }

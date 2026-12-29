@@ -52,7 +52,7 @@ class CliTraceRunnerTest extends TestCase
             $this->assertSame('boom', $exception->getMessage());
         }
 
-        $this->assertSame('boom', $client->attributes['exception']);
+        $this->assertSame(RuntimeException::class, $client->attributes['exception']);
     }
 
     public function testIncludeExcludeFilteringSkipsProfilingButRunsCallback(): void

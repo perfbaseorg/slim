@@ -36,10 +36,11 @@ class CliTraceRunner
     {
         $lifecycle = new CliTraceLifecycle($commandName, $this->clientProvider, $this->errorHandler, $this->config);
         $lifecycle->startProfiling();
-        $lifecycle->setAttributes($attributes);
         $callbackException = null;
 
         try {
+            // Inside the try: a value that cannot be cast must not leave the trace running.
+            $lifecycle->setAttributes($attributes);
             $result = $callback();
 
             if (is_int($result)) {
@@ -47,7 +48,7 @@ class CliTraceRunner
             }
         } catch (\Throwable $throwable) {
             $callbackException = $throwable;
-            $lifecycle->setException($throwable->getMessage());
+            $lifecycle->setException($throwable);
         }
 
         try {

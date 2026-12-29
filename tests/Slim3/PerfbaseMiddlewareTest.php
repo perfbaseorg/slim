@@ -136,7 +136,7 @@ class PerfbaseMiddlewareTest extends TestCase
             $this->assertSame('slim3 failure', $exception->getMessage());
         }
 
-        $this->assertSame('slim3 failure', $client->attributes['exception']);
+        $this->assertSame(RuntimeException::class, $client->attributes['exception']);
         $this->assertSame(1, $client->stopCalls);
         $this->assertSame(1, $client->submitCalls);
     }
