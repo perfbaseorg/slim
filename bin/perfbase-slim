@@ -1,0 +1,17 @@
+#!/usr/bin/env php
+<?php
+
+// Composer 2.2 and newer says where the autoloader is.
+$autoload = $GLOBALS['_composer_autoload_path'] ?? null;
+foreach ([__DIR__ . '/../../../autoload.php', __DIR__ . '/../vendor/autoload.php'] as $candidate) {
+    if ($autoload === null && is_file($candidate)) {
+        $autoload = $candidate;
+    }
+}
+if ($autoload === null) {
+    fwrite(STDERR, "Perfbase: Composer's autoloader was not found.\n");
+    exit(1);
+}
+require $autoload;
+
+exit((new Perfbase\Slim\Cli\BufferCommand(STDIN, STDOUT))->run(array_slice($argv, 1)));

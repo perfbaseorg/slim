@@ -25,11 +25,12 @@
 - Per-context include and exclude filters for `http` and `cli`
 - Low-cardinality action naming based on route patterns when available
 - Fail-open behavior so profiling issues do not break the host application
+- Sending at once, or buffered in files and sent in bulk by `vendor/bin/perfbase-slim`
 
 ## Requirements
 
 - PHP `>=7.4 <8.7` (Slim 4.15 itself declares support up to PHP 8.5)
-- `perfbase/php-sdk ^1.9`
+- `perfbase/php-sdk ^1.10`
 - `slim/slim ^3.0 || ^4.0`
 - The native Perfbase PHP extension
 
@@ -143,6 +144,12 @@ $config = [
         'http' => [],
         'cli' => [],
     ],
+    'sending' => [
+        'mode' => 'sync', // or 'file', see "Sending"
+        'max_megabytes' => 100,
+        'max_age_hours' => 24,
+        'file' => ['path' => null],
+    ],
     'user_id_resolver' => function ($request): ?string {
         $user = $request->getAttribute('user');
 
@@ -176,6 +183,10 @@ $config = [
 | `include.cli` | `string[]` | `['*']` | CLI allowlist patterns |
 | `exclude.cli` | `string[]` | `[]` | CLI denylist patterns |
 | `user_id_resolver` | `callable|null` | `null` | Optional callback used to derive `user_id` from the request |
+| `sending.mode` | `string` | `sync` | `sync` or `file`; see [Sending](#sending) |
+| `sending.file.path` | `string` | `null` | Folder of the trace files, needed for `file`: absolute, outside the web folder |
+| `sending.max_megabytes` | `int` | `100` | Size of the buffer; when full, new traces are dropped |
+| `sending.max_age_hours` | `int` | `24` | Older traces are deleted unsent |
 
 Values read with `getenv()` arrive as strings, or `false` when the variable is unset. Before validation the package trims them, converts integer strings for `timeout` and `flags`, and treats empty or unset `api_url`, `proxy`, `timeout`, `flags` and `sample_rate` values as "use the default".
 
@@ -467,6 +478,76 @@ When `debug=true`:
 
 - internal profiling errors are rethrown so integration issues are obvious during development
 
+## Sending
+
+By default a trace is sent when the request or command ends. Slim sends the
+response after the middleware returns, so **your visitor waits for the
+upload**. With `file`, the request only writes a file, and a command sends what
+is waiting, up to 100 traces in one request.
+
+| Mode | Choose it when | Setup |
+| --- | --- | --- |
+| `sync` (default) | you have little traffic, or no cron | none |
+| `file` | you care about response times | a folder, and a cron line on every server |
+
+Put the settings in a file of their own, so that the application and the
+command read the same ones:
+
+```php
+<?php // /srv/app/config/perfbase.php
+
+return [
+    'enabled' => true,
+    'api_key' => getenv('PERFBASE_API_KEY'),
+    'sending' => [
+        'mode' => 'file',
+        'file' => ['path' => '/srv/app/var/perfbase'],
+    ],
+];
+```
+
+```php
+$app->add(new PerfbaseMiddleware(require __DIR__ . '/../config/perfbase.php'));
+```
+
+The folder is created for you, readable by its owner only. It must be an
+absolute path outside the web folder: inside `public/`, anyone could download
+your traces, so such a path is refused (traces are then sent at once, and one
+log line says why). With deployments that switch release folders, keep it in a
+shared folder, or what is waiting stays behind.
+
+Then add the cron line, **as the same user as the application**, on every
+server. Cron does not see your web server's environment variables, so make
+sure the config file finds the API key there too:
+
+```cron
+* * * * * /usr/bin/php /srv/app/vendor/bin/perfbase-slim sync --config=/srv/app/config/perfbase.php >> /dev/null 2>&1
+```
+
+```bash
+vendor/bin/perfbase-slim sync  --config=config/perfbase.php             # send what is waiting
+vendor/bin/perfbase-slim sync  --config=config/perfbase.php --dry-run   # only show how much is waiting
+vendor/bin/perfbase-slim clear --config=config/perfbase.php             # delete it unsent (asks; --force to skip)
+```
+
+`PERFBASE_CONFIG` can name the file instead of `--config`. The command is never
+profiled.
+
+| What happens | Result |
+| --- | --- |
+| The ingest is not reachable, the key is refused, or the monthly limit is reached | everything stays and is tried again at the next run |
+| The ingest refuses one trace for good (too large, damaged) | that trace is deleted and logged, the others go on |
+| A run is killed halfway | nothing is lost; a trace that had arrived can be sent twice. Its traces are free again after 2 minutes |
+| Two runs at the same time | no trace is taken by both |
+| The buffer is full (100 MB) | new traces are dropped, logged once an hour |
+| A trace is older than 24 hours | deleted unsent, the number is logged |
+| The disk fails while saving | that trace is lost, the request is not affected |
+
+A run stops after 50 seconds and leaves the rest for the next one. One upload
+may take 60 seconds; the `timeout` setting applies to connecting.
+
+There is no database mode: Slim has no database layer.
+
 ## Production Notes
 
 - Keep `sample_rate` below `1.0` unless you explicitly want full capture.
@@ -478,6 +559,8 @@ When `debug=true`:
 ## Troubleshooting
 
 No traces being sent:
+
+- in `file` mode, confirm the cron line runs: `sync --dry-run` shows what is waiting
 
 - confirm `enabled` is `true`
 - confirm `api_key` is present and non-empty

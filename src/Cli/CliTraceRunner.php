@@ -2,6 +2,7 @@
 
 namespace Perfbase\Slim\Cli;
 
+use Perfbase\SDK\Extension\ExtensionInterface;
 use Perfbase\Slim\Lifecycle\CliTraceLifecycle;
 use Perfbase\Slim\Support\ErrorHandler;
 use Perfbase\Slim\Support\PerfbaseClientProvider;
@@ -18,12 +19,13 @@ class CliTraceRunner
     /**
      * @param PerfbaseConfig|array<string, mixed>|null $config
      * @param callable|null $clientFactory
+     * @param ExtensionInterface|null $extension Read for buffered traces; the native one when null
      */
-    public function __construct($config = null, $clientFactory = null)
+    public function __construct($config = null, $clientFactory = null, ?ExtensionInterface $extension = null)
     {
         $this->config = PerfbaseConfig::from($config);
         $this->errorHandler = new ErrorHandler($this->config->debug(), $this->config->logErrors());
-        $this->clientProvider = new PerfbaseClientProvider($this->config, $this->errorHandler, $clientFactory);
+        $this->clientProvider = new PerfbaseClientProvider($this->config, $this->errorHandler, $clientFactory, $extension);
     }
 
     /**

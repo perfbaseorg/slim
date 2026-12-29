@@ -81,6 +81,13 @@ class PerfbaseConfig
                 'cli' => [],
             ],
             'user_id_resolver' => null,
+            // How finished traces reach Perfbase; see the README, "Sending".
+            'sending' => [
+                'mode' => 'sync',
+                'max_megabytes' => 100,
+                'max_age_hours' => 24,
+                'file' => ['path' => null],
+            ],
         ];
     }
 

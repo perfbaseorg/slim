@@ -3,6 +3,7 @@
 namespace Perfbase\Slim\Support;
 
 use Perfbase\SDK\Config;
+use Perfbase\SDK\Extension\ExtensionInterface;
 use Perfbase\SDK\Perfbase;
 
 class PerfbaseClientProvider
@@ -20,16 +21,29 @@ class PerfbaseClientProvider
 
     private bool $initialized = false;
 
+    private ?ExtensionInterface $extension;
+
     /**
      * @param callable|null $clientFactory
+     * @param ExtensionInterface|null $extension Read for buffered traces; the native one when null
      */
-    public function __construct(PerfbaseConfig $config, ErrorHandler $errorHandler, $clientFactory = null)
-    {
+    public function __construct(
+        PerfbaseConfig $config,
+        ErrorHandler $errorHandler,
+        $clientFactory = null,
+        ?ExtensionInterface $extension = null
+    ) {
+        $this->extension = $extension;
         $this->config = $config;
         $this->errorHandler = $errorHandler;
         $this->clientFactory = $clientFactory ?? static function (Config $sdkConfig): Perfbase {
             return new Perfbase($sdkConfig);
         };
+    }
+
+    public function extension(): ?ExtensionInterface
+    {
+        return $this->extension;
     }
 
     public function getClient(): ?Perfbase

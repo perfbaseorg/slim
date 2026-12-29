@@ -2,6 +2,7 @@
 
 namespace Perfbase\Slim\Lifecycle;
 
+use Perfbase\Slim\Buffer\Sending;
 use Perfbase\Slim\Support\ErrorHandler;
 use Perfbase\Slim\Support\PerfbaseClientProvider;
 use Perfbase\Slim\Support\PerfbaseConfig;
@@ -97,7 +98,8 @@ abstract class AbstractProfiler
         $this->stopped = true;
         $failure = null;
         $failureContext = 'stop';
-        // The SDK clears the trace itself after a successful upload.
+        // The SDK clears the trace itself after a successful upload, and so does
+        // taking it for the buffer.
         $cleared = false;
 
         try {
@@ -106,15 +108,23 @@ abstract class AbstractProfiler
             }
 
             if ($this->client->stopTraceSpan($this->spanName) && $this->shouldSubmitTrace()) {
-                $result = $this->client->submitTrace();
-                $cleared = $result->isSuccess();
-                if (!$cleared) {
-                    $failure = new RuntimeException(sprintf(
-                        'Trace submission failed (%s): %s',
-                        $result->getStatus(),
-                        $result->getMessage()
-                    ));
-                    $failureContext = 'submit';
+                $sending = new Sending($this->config, $this->clientProvider->extension());
+                $buffer = $sending->buffer();
+
+                if ($buffer !== null) {
+                    $cleared = true;
+                    $sending->record($buffer, $this->client);
+                } else {
+                    $result = $this->client->submitTrace();
+                    $cleared = $result->isSuccess();
+                    if (!$cleared) {
+                        $failure = new RuntimeException(sprintf(
+                            'Trace submission failed (%s): %s',
+                            $result->getStatus(),
+                            $result->getMessage()
+                        ));
+                        $failureContext = 'submit';
+                    }
                 }
             }
         } catch (\Throwable $throwable) {
