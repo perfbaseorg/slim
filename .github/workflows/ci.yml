@@ -28,8 +28,10 @@ jobs:
       - name: Pin Slim 3
         run: composer require --no-update slim/slim:^3.12
 
+      # Composer refuses Slim 3 on PHP 7.4 because of its advisories. We still
+      # test on it; users decide what they install.
       - name: Install dependencies
-        run: composer update --prefer-dist --no-progress
+        run: composer update --prefer-dist --no-progress --no-security-blocking
 
       - name: Run PHPStan
         run: vendor/bin/phpstan analyse -c phpstan.neon --memory-limit=1G
