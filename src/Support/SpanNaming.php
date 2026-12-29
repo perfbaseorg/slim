@@ -65,20 +65,12 @@ class SpanNaming
      */
     private static function resolveRoute(ServerRequestInterface $request)
     {
-        $route = $request->getAttribute('route');
-        if (is_object($route)) {
-            return $route;
-        }
-
-        if (class_exists('Slim\\Routing\\RouteContext')) {
-            try {
-                $routeContext = \Slim\Routing\RouteContext::fromRequest($request);
-                $route = $routeContext->getRoute();
-                if (is_object($route)) {
-                    return $route;
-                }
-            } catch (\Throwable $throwable) {
-                return null;
+        // Slim 3 and 4.0 use the first name, later versions the second. Slim's
+        // RouteContext throws before routing, and the trace would show that.
+        foreach (['route', '__route__'] as $attribute) {
+            $route = $request->getAttribute($attribute);
+            if (is_object($route)) {
+                return $route;
             }
         }
 

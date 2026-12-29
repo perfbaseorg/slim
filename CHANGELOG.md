@@ -8,6 +8,11 @@
   of running programs, and the description of the server has its own flag,
   `TrackHost`, which is on.
 
+### Fixed
+
+- Traces no longer hold an exception of this package's own when it runs before
+  Slim's routing.
+
 ### Added
 
 - Buffered sending: `sending.mode` `file` saves finished traces and

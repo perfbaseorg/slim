@@ -27,6 +27,19 @@ class SpanNamingTest extends TestCase
         $this->assertSame('POST /checkouts/123', SpanNaming::httpAction($request));
     }
 
+    /**
+     * Slim's own RouteContext throws when a part of the routing is missing.
+     */
+    public function testReadsTheRouteWithoutAskingSlim(): void
+    {
+        $request = $this->createRequest('GET', 'https://example.com/articles/42', [
+            '__route__' => new FakeRoute('/articles/{id}', 'articles.show'),
+        ]);
+
+        $this->assertSame('GET /articles/{id}', SpanNaming::httpAction($request));
+        $this->assertSame('articles.show', SpanNaming::routeName($request));
+    }
+
     public function testCliNamingUsesCommandName(): void
     {
         $this->assertSame('cli', SpanNaming::forCli('cache:warm'));
