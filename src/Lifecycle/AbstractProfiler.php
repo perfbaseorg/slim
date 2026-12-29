@@ -29,6 +29,15 @@ abstract class AbstractProfiler
 
     private bool $stopped = false;
 
+    /**
+     * The profiler that started the running trace. The extension holds one
+     * trace per process, so this is shared by every client and entrypoint.
+     * Weak, so an abandoned profiler does not block later ones.
+     *
+     * @var \WeakReference<self>|null
+     */
+    private static ?\WeakReference $owner = null;
+
     public function __construct(
         string $spanName,
         PerfbaseClientProvider $clientProvider,
@@ -44,6 +53,12 @@ abstract class AbstractProfiler
     public function startProfiling(): void
     {
         if ($this->started || $this->stopped) {
+            return;
+        }
+
+        // A nested profiler records into the running trace. It must not even
+        // build a client: the SDK clears the trace when a client is destroyed.
+        if (self::$owner !== null && self::$owner->get() !== null) {
             return;
         }
 
@@ -63,10 +78,12 @@ abstract class AbstractProfiler
 
             $this->client->startTraceSpan($this->spanName);
             $this->started = true;
+            self::$owner = \WeakReference::create($this);
             $this->setDefaultAttributes();
         } catch (\Throwable $throwable) {
             $this->discardState();
             $this->started = false;
+            self::$owner = null;
             $this->errorHandler->handle($throwable, 'start');
         }
     }
@@ -80,36 +97,35 @@ abstract class AbstractProfiler
         $this->stopped = true;
         $failure = null;
         $failureContext = 'stop';
+        // The SDK clears the trace itself after a successful upload.
+        $cleared = false;
 
         try {
             foreach ($this->attributes as $key => $value) {
                 $this->client->setAttribute($key, $value);
             }
 
-            if (!$this->client->stopTraceSpan($this->spanName)) {
-                return;
-            }
-
-            if (!$this->shouldSubmitTrace()) {
-                $this->discardState(false);
-                return;
-            }
-
-            $result = $this->client->submitTrace();
-            if (!$result->isSuccess()) {
-                $this->discardState(false);
-                $failure = new RuntimeException(sprintf(
-                    'Trace submission failed (%s): %s',
-                    $result->getStatus(),
-                    $result->getMessage()
-                ));
-                $failureContext = 'submit';
+            if ($this->client->stopTraceSpan($this->spanName) && $this->shouldSubmitTrace()) {
+                $result = $this->client->submitTrace();
+                $cleared = $result->isSuccess();
+                if (!$cleared) {
+                    $failure = new RuntimeException(sprintf(
+                        'Trace submission failed (%s): %s',
+                        $result->getStatus(),
+                        $result->getMessage()
+                    ));
+                    $failureContext = 'submit';
+                }
             }
         } catch (\Throwable $throwable) {
-            $this->discardState(false);
             $failure = $throwable;
         } finally {
+            if (!$cleared) {
+                $this->discardState(false);
+            }
+
             $this->started = false;
+            self::$owner = null;
         }
 
         if ($failure !== null) {
@@ -136,9 +152,14 @@ abstract class AbstractProfiler
         }
     }
 
-    public function setException(string $message): void
+    /**
+     * Records the class name only: messages can hold personal data, tokens
+     * or SQL values.
+     */
+    public function setException(\Throwable $throwable): void
     {
-        $this->setAttribute('exception', $message);
+        // An anonymous class name carries its file path after a null byte.
+        $this->setAttribute('exception', explode("\0", get_class($throwable))[0]);
     }
 
     public function setExitCode(int $exitCode): void
