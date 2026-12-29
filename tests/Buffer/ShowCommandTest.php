@@ -87,6 +87,27 @@ class ShowCommandTest extends BufferTestCase
         self::assertSame("The trace is damaged.\n", $this->output);
     }
 
+    public function testATraceOfTheInstalledExtensionReadsAsText(): void
+    {
+        if (!extension_loaded('perfbase') || !function_exists('perfbase_decode')) {
+            self::markTestSkipped('Needs an extension that can decode');
+        }
+
+        perfbase_enable('real', 0);
+        usleep(2000);
+        perfbase_disable('real');
+        $trace = perfbase_decode((string) perfbase_get_data());
+        perfbase_reset();
+        self::assertIsArray($trace);
+
+        $text = '';
+        foreach (TraceText::lines($trace) as $line) {
+            $text .= $line . "\n";
+        }
+        self::assertStringContainsString('calls of "real":', $text);
+        self::assertStringContainsString('usleep', $text);
+    }
+
     public function testATraceReadsAsText(): void
     {
         $lines = [];

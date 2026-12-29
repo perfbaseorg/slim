@@ -3,3 +3,5 @@ parameters:
   paths:
     - src
     - tests
+  scanFiles:
+    - vendor/perfbase/php-sdk/perfbase_extension_stubs.php
