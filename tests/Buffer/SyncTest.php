@@ -187,6 +187,21 @@ class SyncTest extends BufferTestCase
         self::assertSame([], $this->files());
     }
 
+    public function testATraceWithAHeaderTheIngestCannotReadIsDropped(): void
+    {
+        $this->seedTraces(2);
+        $this->buffer()->store('long', str_repeat('9', 2000), 1);
+        // Not UTF-8, so no JSON can be made of it: no header line is written.
+        $this->buffer()->store('bytes', "1.0\xff", 1);
+        $this->fakeIngest();
+
+        self::assertSame(0, $this->sync());
+
+        self::assertSame(['trace-0', 'trace-1'], array_column($this->requests[0], 'payload'));
+        self::assertSame([], $this->files());
+        self::assertStringContainsString('removed 2 damaged traces.', $this->logs()[0]);
+    }
+
     public function testClaimOfADeadRunRunsOut(): void
     {
         $this->seedTraces(2);
@@ -218,6 +233,31 @@ class SyncTest extends BufferTestCase
         chmod($this->directory . '/buffer', 0700);
 
         self::assertStringContainsString('as the user of your app', $this->output);
+    }
+
+    public function testTheAdviceOfAFolderThatCannotBeReadReachesTheOperator(): void
+    {
+        if (function_exists('posix_geteuid') && posix_geteuid() === 0) {
+            self::markTestSkipped('root reads every folder.');
+        }
+        $this->seedTraces(1, static function (): string {
+            return 'secretPayload';
+        });
+        chmod($this->directory . '/buffer', 0);
+
+        try {
+            foreach ([['sync'], ['sync', '--dry-run'], ['clear']] as $command) {
+                file_put_contents($this->directory . '/php.log', '');
+                self::assertSame(1, $this->command($command));
+
+                foreach ([$this->output, implode("\n", $this->logs())] as $shown) {
+                    self::assertStringContainsString('as the user of your app', $shown);
+                    self::assertStringNotContainsString('secretPayload', $shown);
+                }
+            }
+        } finally {
+            chmod($this->directory . '/buffer', 0700);
+        }
     }
 
     public function testClearAsksUnlessForced(): void

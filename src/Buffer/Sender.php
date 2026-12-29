@@ -4,7 +4,6 @@ namespace Perfbase\Slim\Buffer;
 
 use Perfbase\SDK\Config;
 use Perfbase\SDK\Exception\PerfbaseInvalidConfigException;
-use RuntimeException;
 use Throwable;
 
 /**
@@ -183,7 +182,7 @@ class Sender
     {
         $body = fopen('php://temp', 'w+b');
         if ($body === false) {
-            throw new RuntimeException('No room to build the request');
+            throw new BufferException('No room to build the request, the traces are kept.');
         }
         $write = static function (string $bytes) use ($body): void {
             if (@fwrite($body, $bytes) !== strlen($bytes)) {

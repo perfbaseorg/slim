@@ -2,6 +2,7 @@
 
 namespace Perfbase\Slim\Cli;
 
+use Perfbase\Slim\Buffer\BufferException;
 use Perfbase\Slim\Buffer\Sender;
 use Perfbase\Slim\Buffer\Sending;
 use Perfbase\Slim\Buffer\Uploader;
@@ -82,6 +83,10 @@ TEXT;
                 ? $this->sync($sending, in_array('--dry-run', $flags, true))
                 : $this->clear($sending, in_array('--force', $flags, true));
         } catch (Throwable $e) {
+            // What cron prints may go nowhere, so the advice goes to the log too.
+            if ($e instanceof BufferException && isset($sending)) {
+                $sending->log($e->getMessage());
+            }
             $this->write('Perfbase: ' . $e->getMessage());
 
             return 1;

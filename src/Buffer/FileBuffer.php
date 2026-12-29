@@ -65,7 +65,10 @@ class FileBuffer
                 throw $e;
             }
 
-            $this->sending->log(sprintf('a trace could not be stored (%s).', get_class($e)));
+            $this->sending->log(sprintf(
+                'a trace could not be stored (%s).',
+                $e instanceof BufferException ? $e->getMessage() : get_class($e)
+            ));
         }
     }
 
