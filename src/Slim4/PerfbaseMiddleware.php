@@ -41,7 +41,7 @@ class PerfbaseMiddleware implements MiddlewareInterface
             $lifecycle->setResponse($response);
         } catch (\Throwable $throwable) {
             $applicationException = $throwable;
-            $lifecycle->setException($throwable->getMessage());
+            $lifecycle->setException($throwable);
         }
 
         try {

@@ -212,7 +212,7 @@ Both middleware implementations share the same lifecycle behavior:
 
 - profiling starts before the downstream handler runs
 - response status is captured on success
-- exception messages are captured on failure
+- on failure, the exception's class name is recorded as `exception`; the message is never recorded
 - the trace is finished on both the success and the exception path
 - the application's response is always returned and the application's own exception is always rethrown; a profiling failure (including `submitTrace()` throwing) never replaces either. In `debug` mode a profiling failure on an otherwise successful request is rethrown
 - only responses whose status code is in `profile_http_status_codes` are submitted
@@ -433,12 +433,12 @@ CLI behavior:
 - `source=cli`
 - `action=cli.{command}`
 - integer callback returns are recorded as `exit_code`
-- thrown exceptions are recorded as `exception` and rethrown
+- the class name of a thrown exception (never its message) is recorded as `exception`, and the exception is rethrown
 - the trace is finished even when the callback throws
 
 ### Long-running processes
 
-Do not wrap a queue worker, scheduler loop or other daemon in a single `profile()` call: the trace would only end when the process exits. Profile each unit of work instead, and do not nest `profile()` calls (the SDK ignores a second span with the same name, so the inner call would end and submit the outer trace):
+Do not wrap a queue worker, scheduler loop or other daemon in a single `profile()` call: the trace would only end when the process exits. Profile each unit of work instead, and you do not need to nest `profile()` calls:
 
 ```php
 while ($job = $queue->reserve()) {
@@ -448,6 +448,10 @@ while ($job = $queue->reserve()) {
 }
 ```
 
+### Nested profiling
+
+A `profile()` call or middleware that runs inside another one does not start a trace of its own. Its work is part of the outer trace, and its attributes, `exit_code` and `exception` are not recorded.
+
 ## Runtime Behavior
 
 The package is designed to fail open in production.
@@ -456,6 +460,7 @@ When `debug=false`:
 
 - SDK initialization errors are swallowed
 - profiling submission failures do not break the request
+- a trace that is not uploaded is discarded, so it never becomes part of the next one
 - middleware and CLI callbacks continue to run normally
 
 When `debug=true`:
