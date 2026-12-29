@@ -7,11 +7,12 @@ use Perfbase\Slim\Buffer\Sender;
 use Perfbase\Slim\Buffer\Sending;
 use Perfbase\Slim\Buffer\Uploader;
 use Perfbase\Slim\Support\PerfbaseConfig;
+use Perfbase\Slim\Support\TraceText;
 use Throwable;
 
 /**
- * `vendor/bin/perfbase-slim sync|clear`. It is never profiled: a profiled sync
- * would make a new trace at every run.
+ * `vendor/bin/perfbase-slim sync|clear|show`. It is never profiled: a profiled
+ * sync would make a new trace at every run.
  */
 class BufferCommand
 {
@@ -19,6 +20,7 @@ class BufferCommand
 Usage:
   perfbase-slim sync  --config=FILE [--dry-run]   Send the buffered traces
   perfbase-slim clear --config=FILE [--force]     Delete them unsent
+  perfbase-slim show  --config=FILE               Print the newest one, send nothing
 
 FILE is a PHP file that returns the array you give the middleware. Without
 --config, the environment variable PERFBASE_CONFIG names it.
@@ -66,9 +68,15 @@ TEXT;
             }
         }
 
-        $allowed = ['sync' => ['--dry-run'], 'clear' => ['--force']];
+        $allowed = ['sync' => ['--dry-run'], 'clear' => ['--force'], 'show' => []];
         if (!isset($allowed[$command]) || array_diff($flags, $allowed[$command]) !== [] || $file === '') {
             $this->write(self::USAGE);
+
+            return 1;
+        }
+
+        if ($command === 'show' && !function_exists('perfbase_decode')) {
+            $this->write('The installed Perfbase extension cannot print traces. Update it, then try again.');
 
             return 1;
         }
@@ -77,6 +85,10 @@ TEXT;
             $sending = $this->sending($file);
             if ($sending === null) {
                 return 1;
+            }
+
+            if ($command === 'show') {
+                return $this->show($sending);
             }
 
             return $command === 'sync'
@@ -159,6 +171,42 @@ TEXT;
 
         $this->write(sprintf('Deleted %d traces.', $buffer->clear()));
         $buffer->renewRememberedBytes();
+
+        return 0;
+    }
+
+    private function show(Sending $sending): int
+    {
+        $buffer = $sending->buffer();
+        if ($buffer === null) {
+            if ($sending->mode() !== Sending::SYNC) {
+                return $this->nothingBuffered($sending);
+            }
+            $this->write(
+                'Traces are sent at once, so none is waiting. To keep them, set sending.mode to "file"'
+                . ' and sending.file.path.'
+            );
+
+            return 1;
+        }
+
+        $payload = $buffer->newest();
+        if ($payload === null) {
+            $this->write('No trace is waiting.');
+
+            return 0;
+        }
+
+        $trace = perfbase_decode($payload);
+        if ($trace === false) {
+            $this->write('The trace is damaged.');
+
+            return 1;
+        }
+
+        foreach (TraceText::lines($trace) as $line) {
+            $this->write($line);
+        }
 
         return 0;
     }

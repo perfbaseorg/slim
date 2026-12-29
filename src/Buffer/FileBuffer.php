@@ -96,6 +96,17 @@ class FileBuffer
         return $bytes;
     }
 
+    /** The payload of the trace that came last, left where it is; null when none waits. */
+    public function newest(): ?string
+    {
+        $files = array_keys($this->files());
+        // Another run may have taken it in the meantime.
+        $content = $files === [] ? false : @file_get_contents($files[count($files) - 1]);
+        $header = $content === false ? false : strpos($content, "\n");
+
+        return $content === false || $header === false ? null : (string) substr($content, $header + 1);
+    }
+
     /**
      * Claim the oldest free traces for one request. Damaged ones are removed.
      *

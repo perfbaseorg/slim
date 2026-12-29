@@ -316,6 +316,7 @@ class SyncTest extends BufferTestCase
             'no command' => [[], 'Usage:'],
             'unknown command' => [['send', '--config=x'], 'Usage:'],
             'unknown option' => [['sync', '--config=x', '--force'], 'Usage:'],
+            'option that show has not' => [['show', '--config=x', '--run=job'], 'Usage:'],
             'no config' => [['sync'], 'Usage:'],
             'missing config' => [['sync', '--config=/nowhere.php'], 'there is no config file'],
         ];

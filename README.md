@@ -528,6 +528,7 @@ sure the config file finds the API key there too:
 vendor/bin/perfbase-slim sync  --config=config/perfbase.php             # send what is waiting
 vendor/bin/perfbase-slim sync  --config=config/perfbase.php --dry-run   # only show how much is waiting
 vendor/bin/perfbase-slim clear --config=config/perfbase.php             # delete it unsent (asks; --force to skip)
+vendor/bin/perfbase-slim show  --config=config/perfbase.php             # print the newest one, send nothing
 ```
 
 `PERFBASE_CONFIG` can name the file instead of `--config`. The command is never
@@ -547,6 +548,16 @@ A run stops after 50 seconds and leaves the rest for the next one. One upload
 may take 60 seconds; the `timeout` setting applies to connecting.
 
 There is no database mode: Slim has no database layer.
+
+## Show what is sent
+
+`perfbase-slim show` prints the newest waiting trace in readable form and sends nothing: its attributes, calls, queries, messages and server details.
+
+```bash
+vendor/bin/perfbase-slim show --config=config/perfbase.php
+```
+
+The trace stays where it is. This needs `sending.mode` `file`, as a trace sent at once is not kept, and an extension that has `perfbase_decode()`.
 
 ## Production Notes
 
