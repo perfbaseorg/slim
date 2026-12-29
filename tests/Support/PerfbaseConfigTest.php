@@ -165,4 +165,9 @@ class PerfbaseConfigTest extends TestCase
 
         $this->assertSame([200, 201, 404], $config->profileHttpStatusCodes());
     }
+
+    public function testDefaultFlagsLeaveOutTheProcessListAndDescribeTheServer(): void
+    {
+        $this->assertSame(33028193, PerfbaseConfig::from(['api_key' => 'key'])->sdkConfig()['flags']);
+    }
 }

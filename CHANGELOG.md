@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Changed
+
+- Requires `perfbase/php-sdk` 1.11. Its default flags no longer record the list
+  of running programs, and the description of the server has its own flag,
+  `TrackHost`, which is on.
+
 ### Added
 
 - Buffered sending: `sending.mode` `file` saves finished traces and
