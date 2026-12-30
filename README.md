@@ -45,7 +45,7 @@ composer require perfbase/slim:^1.0
 Install the Perfbase PHP extension if it is not already available:
 
 ```bash
-bash -c "$(curl -fsSL https://cdn.perfbase.com/install.sh)"
+curl -fsSL https://cdn.perfbase.com/install.sh | bash
 ```
 
 ## What This Package Does
